@@ -82,13 +82,19 @@ uv sync
 uv run pytest
 ```
 
-To run the ingest step you also need the Goodreads files from the [UCSD Book Graph](https://mengtingwan.github.io/data/goodreads.html), placed in `data/raw/`. Then:
+`make data` runs the whole data pipeline, from ingest to the train, validation and test split. You also need `make`. To try it on a tiny made-up dataset, with no downloads:
 
 ```bash
-uv run python -m bifrost.data.ingest --genre poetry
+make data RAW_DIR=tests/fixtures/raw OUT_DIR=data/sample
 ```
 
-`make data`, `make eval` and `make serve` are placeholders for now. They'll work from a fresh clone once those stages are built.
+For the real run, first download the books and interactions files for **Young Adult** and **Fantasy & Paranormal** from the [UCSD Book Graph](https://mengtingwan.github.io/data/goodreads.html) (a manual step, several gigabytes) and put all four in `data/raw/`. Keep their original names. Then:
+
+```bash
+make data
+```
+
+If your files are somewhere else, use `make data RAW_DIR=/path/to/files`. `make eval` and `make serve` are placeholders for now.
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
