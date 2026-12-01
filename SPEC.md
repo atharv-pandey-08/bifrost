@@ -1,6 +1,6 @@
 # Bifrost: Spec
 
-Last updated: 2026-11-17. This is a living document. Change it when a decision changes, and log why in DECISIONS.md.
+Last updated: 2026-11-30. This is a living document. Change it when a decision changes, and log why in DECISIONS.md.
 
 ## What it does
 
@@ -18,7 +18,12 @@ Hypothesis: text helps most for cold-start books, meaning books with very few re
 - Open Library, to match titles from my own reading history.
 - My own Book Tracker CSV, for a personal demo.
 - Poetry is the development subset, used to build and debug the pipeline.
-- Fiction only: a work is kept if its top 10 shelves, counting any shelves tied with the 10th, include a fiction tag and no non-fiction tag. Works with both kinds of tag, or with neither, are dropped. On 2026-11-17 this left 35,617,583 positives, 138,782 works and 700,596 readers, before the k-core filter. The tag lists live in the code.
+- Fiction only: a work is kept if its top 10 shelves, counting any shelves tied with the 10th, include a fiction tag and no non-fiction tag. Works with both kinds of tag, or with neither, are dropped. This leaves 138,782 works, and 35,617,583 positives from 700,596 readers (138,495 distinct works appear in those positives). The tag lists live in the code.
+- Work filter: works with fewer than 5 positives are dropped. There is no minimum per reader at this step, so light readers stay. It runs before the split, so validation and test rows count toward the 5 (a mild form of leakage). This leaves 35,566,028 positives, 700,354 readers and 118,717 works.
+
+## Data pipeline
+
+`make data` runs ingest, positives, the fiction merge, the work filter and the split, and writes to `data/interim/` and `data/split/`. The four raw Goodreads files are downloaded by hand into `data/raw/` (or `RAW_DIR`). A tiny made-up dataset in `tests/fixtures/raw/` runs the same chain without downloads.
 
 ## Models (five, behind one shared interface)
 
@@ -32,7 +37,7 @@ Hypothesis: text helps most for cold-start books, meaning books with very few re
 
 - Per-user temporal split: train on earlier books, test on later ones.
 - Metrics: NDCG@20, Recall@20, catalog coverage, mean popularity of recommendations.
-- Slice results by how many interactions each test book has (cold-start versus popular).
+- Slice results by how many training interactions each test book has (cold-start versus popular). A work that passed the work filter can have fewer than 5 in training, or none.
 - Bootstrap 95% confidence intervals over users.
 - Tune on the validation split. Run the test split once, at the end.
 
@@ -40,10 +45,12 @@ Hypothesis: text helps most for cold-start books, meaning books with very few re
 
 - Positive interaction: is_read = 1, any rating. A read book with rating = 0 counts; unread rows are not used. ([why](DECISIONS.md#2026-11-11-positive-interaction))
 - Works, not editions: positives are counted per reader and work, so two editions of one book count once, on the earliest date_added. A reader who appears in both subsets gets one combined history.
-- Order: by date_added, with ties broken by date_updated, then book_id. Rows with no date_added are dropped and counted. ([why](DECISIONS.md#2026-11-11-ordering-timestamp))
+- Order: by date_added, with ties broken by date_updated, then work_id compared as a number (the split works on works, which have no single book_id). This makes the order repeatable but does not show which book was read first. Within one work, editions still tie-break on book_id. Rows with no date_added are dropped and counted. ([why](DECISIONS.md#2026-11-11-ordering-timestamp))
 - Split: per user, the last positive is test, the second-to-last is validation, and the rest is train. ([why](DECISIONS.md#2026-11-11-train-validation-and-test-split))
-- Minimum history: 5 positives to be evaluated. Users with fewer stay in train only. ([why](DECISIONS.md#2026-11-11-minimum-user-history))
-- Same-day ties: report every metric on all evaluated users and on a clean slice where the held-out book was added on a later day than every earlier positive. ([why](DECISIONS.md#2026-11-13-same-day-ties-in-the-split))
+- Minimum history: 5 positives (after the work filter) to be evaluated. Users with fewer stay in train only. ([why](DECISIONS.md#2026-11-11-minimum-user-history))
+- Same-day ties: report every metric on all evaluated users and on a clean slice where the held-out book was added on a later UTC day than every earlier positive. ([why](DECISIONS.md#2026-11-13-same-day-ties-in-the-split))
+- Split output: separate train, validation and test files, with a `clean` column on validation and test. Order, clean flags and row counts are checked before any file is written. Rule: the test file may only be touched through `eval/final_run.py` (not built yet).
+- Current split (2026-11-30): 34,471,088 train rows, 547,470 validation and 547,470 test (one each per evaluated reader). The clean slice is 376,939 readers (68.9%) for test and 333,312 (60.9%) for validation.
 
 ## Serving
 
@@ -69,5 +76,5 @@ Hypothesis: text helps most for cold-start books, meaning books with very few re
 
 ## Dates
 
-- Dec 1, 2026: checkpoint. The data pipeline must run end to end, otherwise I switch the project to spoiler detection.
+- Dec 1, 2026: checkpoint. The data pipeline must run end to end, otherwise I switch the project to spoiler detection. **Passed on Nov 30:** `make data` ran from a fresh clone on the same computer, using already downloaded raw files.
 - Jan 18, 2027: resume-ready, before WaterlooWorks Cycle 1 Posting A closes (Jan 19, 9 a.m.).
