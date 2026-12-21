@@ -1,20 +1,24 @@
 .PHONY: data train eval serve
 
-# Where the raw Goodreads files are, and where the results go.
+# Where the raw Goodreads files are, and where the data goes.
 RAW_DIR ?= data/raw
 OUT_DIR ?= data
-# The report stays next to the data, so a sample run can't replace the real one.
-# results/data_stats.md comes from: make data REPORT=results/data_stats.md
-REPORT ?= $(OUT_DIR)/data_stats.md
+# Reports on the real data go in results/. A run with another OUT_DIR keeps its
+# reports next to its data, so a sample run can't replace the real ones.
+ifeq ($(OUT_DIR),data)
+RESULTS ?= results
+else
+RESULTS ?= $(OUT_DIR)
+endif
 
 data:
-	uv run python -m bifrost.data.pipeline --raw "$(RAW_DIR)" --out "$(OUT_DIR)" --report "$(REPORT)"
+	uv run python -m bifrost.data.pipeline --raw "$(RAW_DIR)" --out "$(OUT_DIR)" --report "$(RESULTS)/data_stats.md"
 
 train:
 	@echo "TODO: train"
 
 eval:
-	@echo "TODO: eval"
+	uv run python -m bifrost.eval.run --data "$(OUT_DIR)" --results "$(RESULTS)"
 
 serve:
 	@echo "TODO: serve"
