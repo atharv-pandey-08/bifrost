@@ -1,4 +1,4 @@
-"""Checks that the README's local images exist and that the SVGs are valid XML."""
+"""Checks the README's images and links, and that its data numbers match the report."""
 
 import re
 import xml.etree.ElementTree as ET
@@ -45,3 +45,13 @@ def test_decision_anchors_exist() -> None:
     }
     for anchor in re.findall(r"DECISIONS\.md#([a-z0-9-]+)", README):
         assert anchor in anchors, f"no such DECISIONS.md heading: {anchor}"
+
+
+def test_data_numbers_come_from_the_report() -> None:
+    # Any number with a thousands separator or a percent sign must be in the report.
+    section = README.split("## The data\n")[1].split("\n## ")[0]
+    numbers = re.findall(r"\d{1,3}(?:,\d{3})+|\d+\.\d+%", section)
+    report = (ROOT / "results" / "data_stats.md").read_text(encoding="utf-8")
+    assert len(numbers) >= 10  # the section must really be there
+    missing = [n for n in numbers if n not in report]
+    assert not missing, f"not in results/data_stats.md: {missing}"
