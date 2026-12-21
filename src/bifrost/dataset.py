@@ -4,7 +4,7 @@ Only the train and validation files are read. The test split belongs to
 eval/final_run.py alone.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import duckdb
@@ -91,4 +91,21 @@ def load_dataset(data: Path) -> Dataset:
         users=held_out["row"],
         held_out=held_out["book"],
         clean=held_out["clean"],
+    )
+
+
+def sample_readers(data: Dataset, n: int, seed: int = 0) -> Dataset:
+    """Keep n random evaluated readers, so trying many settings stays quick.
+
+    The training data is untouched, and the same seed always picks the same readers.
+    """
+    if n >= len(data.users):
+        return data
+    picks = np.random.default_rng(seed).choice(len(data.users), n, replace=False)
+    picks.sort()
+    return replace(
+        data,
+        users=data.users[picks],
+        held_out=data.held_out[picks],
+        clean=data.clean[picks],
     )

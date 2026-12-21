@@ -8,12 +8,13 @@ from pathlib import Path
 from bifrost.dataset import load_dataset
 from bifrost.eval.evaluate import evaluate
 from bifrost.eval.report import render_report
+from bifrost.models.item_knn import ItemKNN
 from bifrost.models.popularity import Popularity
 
 log = logging.getLogger(__name__)
 
 # The first model is the baseline the others are compared with.
-MODELS = (Popularity,)
+MODELS = (Popularity, ItemKNN)
 
 
 def run(data: Path, results: Path) -> None:
