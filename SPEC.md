@@ -1,6 +1,6 @@
 # Bifrost: Spec
 
-Last updated: 2026-11-30. This is a living document. Change it when a decision changes, and log why in DECISIONS.md.
+Last updated: 2026-12-21. This is a living document. Change it when a decision changes, and log why in DECISIONS.md.
 
 ## What it does
 
@@ -36,9 +36,9 @@ Hypothesis: text helps most for cold-start books, meaning books with very few re
 ## Evaluation
 
 - Per-user temporal split: train on earlier books, test on later ones.
-- Metrics: NDCG@20, Recall@20, catalog coverage, mean popularity of recommendations.
-- Slice results by how many training interactions each test book has (cold-start versus popular). A work that passed the work filter can have fewer than 5 in training, or none.
-- Bootstrap 95% confidence intervals over users.
+- Metrics: NDCG@20, Recall@20, catalog coverage, mean popularity of recommendations. Models rank the whole catalogue, minus the books already in the reader's training history. ([why](DECISIONS.md#2026-12-21-how-models-are-scored))
+- Slice results by how many training interactions each test book has (cold-start versus popular). Cold means fewer than 20 training readers. A work that passed the work filter can have fewer than 5 in training, or none. ([why](DECISIONS.md#2026-12-21-what-counts-as-a-cold-start-book))
+- Bootstrap 95% confidence intervals over users. Two models are compared on the difference per user.
 - Tune on the validation split. Run the test split once, at the end.
 
 ### Interaction rules
