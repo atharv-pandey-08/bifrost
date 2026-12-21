@@ -35,13 +35,14 @@ My hypothesis is that text helps most for books with very few readers. It may be
 | ● | **Ingest:** raw Goodreads files into typed Parquet with DuckDB | Done |
 | ● | **Data pipeline:** positives, merging editions and genres, fiction filter, data report | Done |
 | ● | **Split:** per-reader split by time, with leak checks | Done |
-| ○ | **Five models:** popularity, item-kNN, matrix factorization, text, hybrid | Planned |
-| ○ | **Evaluation:** NDCG@20 and Recall@20 with bootstrap confidence intervals | Planned |
+| ◐ | **Five models:** popularity and item-kNN are built; matrix factorization, text and hybrid are next | In progress |
+| ● | **Evaluation:** full-catalogue ranking, NDCG@20 and Recall@20 with bootstrap confidence intervals | Done |
+| ○ | **Final test run:** once, on the untouched test split | Planned |
 | ○ | **Serving and demo:** FastAPI, HNSW index, Gradio page | Planned |
 
 *● done, ◐ in progress, ○ not started.*
 
-There are **no model results yet**, so there's no results table here. It will go in when the numbers exist and can be reproduced with one command.
+The first two models have [results](#results-so-far).
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
@@ -61,6 +62,23 @@ Two Goodreads genres, **Young Adult** and **Fantasy & Paranormal**, combined int
 - **Rarely-read books are easy to miss.** 41.5% of the books are cold (under 20 training readers), but only 2.6% of the validation books are. One overall average would hide them, so I'll report results by how well-read a book is.
 
 Every number comes from the [data report](results/data_stats.md) that `make data` writes, and a test fails if this section and the report disagree. The full run takes about a minute on my laptop (Apple M5 Pro).
+
+<img src="docs/assets/divider.svg" alt="" width="100%">
+
+## Results so far
+
+Two of the five models are built. For each of 547,470 readers, a model ranks all 118,717 books except the ones they've already read. The score is where one hidden book, one the reader really did read, lands in the top 20.
+
+| Model | NDCG@20 | Recall@20 | Recall@20, cold books | Catalogue covered |
+|---|---:|---:|---:|---:|
+| Popularity | 0.0567 | 0.1288 | 0.0000 | 0.14% |
+| Item-kNN | **0.1781** | **0.3132** | **0.1184** | 77.11% |
+
+- **Behaviour goes a long way.** "Readers who read X also read Y" finds the hidden book more than twice as often as recommending bestsellers, and it recommends far more of the catalogue.
+- **Cold books are the weak spot.** For books with under 20 training readers, item-kNN's Recall falls from 0.3132 to 0.1184. That gap is what the text model has to close.
+- **Part of the score comes from easy cases.** Many readers shelve several books on one day. On the clean slice, where the hidden book came on a later day than everything before it, item-kNN's NDCG is 0.1098, not 0.1781. I report both.
+
+These are validation scores, the ones I tune on. The test split stays closed until the end. The [full tables](results/validation.md) have 95% confidence intervals and every group of books. `make eval` writes them, and a test fails if this section disagrees.
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
@@ -107,7 +125,15 @@ For the real run, first download the books and interactions files for **Young Ad
 make data
 ```
 
-If your files are somewhere else, use `make data RAW_DIR=/path/to/files`. `make eval` and `make serve` are placeholders for now.
+If your files are somewhere else, use `make data RAW_DIR=/path/to/files`.
+
+Then score the models, which takes under two minutes on my laptop:
+
+```bash
+make eval
+```
+
+`make tune` tries 50 item-kNN settings and writes [the comparison](results/item_knn_tuning.md). Both commands also work on the made-up dataset if you add `OUT_DIR=data/sample`. `make serve` is a placeholder for now.
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 

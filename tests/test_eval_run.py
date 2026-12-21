@@ -21,6 +21,8 @@ def test_eval_writes_a_report_without_the_test_split(
     run.main()
     report = (results / "validation.md").read_text(encoding="utf-8")
     assert "| Popularity |" in report
+    assert "| Item-kNN |" in report
+    assert "compared with Popularity" in report
     assert f"all {stats.kcore.works_out} books" in report
     assert f"| All readers | {stats.split.validation_rows} |" in report
     assert "nan" not in report  # empty groups are shown as a dash
