@@ -68,10 +68,45 @@ Every significant choice goes here. Each entry has the decision, the alternative
 
 ## 2026-11-17: Merging data sets into one big one
 
-- **Decision** Collected all the data for YA and fantasy instead of fantasy just being a backup option
-  **Alternatives rejected** Having the standalone YA set and keeping the fantasy set as a backup
-  **Reason** Although Young Adult is a good data set, there was no reason to also not include fantasy. I like fantasy too so I want to include it instead of restricting myself to just the YA data set
-  **Revisit if** This combined data set is to much further down the road in this project
+- **Decision:** Collected all the data for YA and fantasy instead of fantasy just being a backup option
+- **Alternatives rejected:** Having the standalone YA set and keeping the fantasy set as a backup
+- **Reason:** Although Young Adult is a good data set, there was no reason to also not include fantasy. I like fantasy too so I want to include it instead of restricting myself to just the YA data set
+- **Revisit if:** This combined data set is to much further down the road in this project
+
+## 2026-11-17: Merge editions and keep the earliest row
+
+- **Decision:** Count positives per reader and work, not per edition. If a reader has several editions of one work, keep the row with the earliest date_added. Ties go to date_updated, then the lower book_id.
+- **Alternatives rejected:** Keep the latest row; keep every edition.
+- **Reason:** If editions stayed separate, a reader's test book could be another edition of a book already in their training data, which is a leak. It isn't rare: 101,683 Young Adult reads and 182,976 Fantasy reads were repeat editions. I keep the earliest row because it's when the reader first shelved the book. The latest row could move an old book to the end of a reader's history and change which book is held out.
+- **Revisit if:** I want re-reads as a signal, because this rule throws them away.
+
+## 2026-11-17: The most-rated edition represents a work
+
+- **Decision:** Each work gets one row of details (title, description, shelves), taken from its edition with the most ratings. Ties go to the lower book_id. If a work is in both genres, the row with more ratings wins.
+- **Alternatives rejected:** The edition with the lowest book_id; always taking the Young Adult row for works in both genres.
+- **Reason:** The text model needs one description per work, and the most-rated edition is the one most readers know. The alternatives are simple but arbitrary. It doesn't fix missing descriptions: 2,613 of the 34,916 Young Adult works have a blank one this way, against 2,622 with the lowest book_id. After all filters, 11,810 of 118,717 works (9.9%) have a blank description.
+- **Revisit if:** blank or non-English descriptions hurt the text model. Then I'd pick the best description across all of a work's editions.
+
+## 2026-11-17: What counts as fiction
+
+- **Decision:** Keep a work only if its top 10 reader shelves include a fiction tag and no non-fiction tag. Shelves tied with the 10th count too. The tag lists are constants in `data/fiction.py`.
+- **Alternatives rejected:** Drop only clearly non-fiction works; no filter; require a tag to hold a minimum share of the votes; exactly 10 shelves with ties broken alphabetically.
+- **Reason:** The project is about fiction, and requiring a fiction tag is the cleanest definition. A work with both kinds of tag is ambiguous, so I drop it too. Exactly 10 shelves looked fine until I checked for ties: in 105,388 of 147,425 works (71%), the 10th and 11th shelves have the same number of votes, so the cut-off was arbitrary. Breaking those ties the other way changed the class of 7,324 works (5%). Counting every tied shelf removes the arbitrary choice and keeps 138,782 works instead of 132,847. The rule drops 8,643 works, which hold 1.8% of positives.
+- **Revisit if:** tags like "history" or "science" are throwing out real novels, or I need more cold-start books. The 3,367 works dropped for having no useful tag at all are mostly rarely read (median 6 readers, against 20 for the fiction I keep).
+
+## 2026-11-30: Drop works with fewer than 5 readers, keep light readers
+
+- **Decision:** Before the split, drop works with fewer than 5 positives. There is no minimum per reader.
+- **Alternatives rejected:** A 5-core (at least 5 per work and per reader, repeated until stable); 10 per work and reader; a higher minimum per work; filtering after the split, on training rows only.
+- **Reason:** Works with almost no readers can't be learned from or evaluated reliably, and dropping 19,778 of them costs only 51,555 positives (0.1%). A 5-core would also have deleted about 153,000 light readers, which contradicts my minimum-history decision to keep them in training. I nearly chose it, because 98.9% of positives survive and that number hides how many readers disappear. A minimum of 20 per work would keep only about half the works, and the rarely-read ones are what my question is about. Filtering before the split keeps the pipeline simple. The cost is a mild leak: validation and test rows help decide which works survive.
+- **Revisit if:** I want to claim anything about books with almost no readers. This filter removes them, so my cold-start results only cover books with at least 5 readers in total.
+
+## 2026-11-30: work_id as the last tie-break in the split
+
+- **Decision:** Order each reader's history by date_added, then date_updated, then work_id compared as a number. For the split, this replaces the book_id tie-break from 2026-11-11. Merging editions still uses book_id.
+- **Alternatives rejected:** Carry book_id through the positives and fiction steps.
+- **Reason:** After merging editions, a row is about a work and no longer has a book_id. The last tie-break matters: 260,823 rows from 52,082 readers tie on both dates. Neither id says which book was really read first, so I only need an order that is the same every time. work_id gives me that without changing two finished steps. Comparing it as a number puts 9 before 10.
+- **Revisit if:** results on the clean slice differ a lot from the full set, which would mean the order of tied books matters.
 
 ## Template for new entries
 
