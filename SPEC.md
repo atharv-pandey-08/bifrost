@@ -27,8 +27,10 @@ Hypothesis: text helps most for cold-start books, meaning books with very few re
 
 ## Models (five, behind one shared interface)
 
+A model learns from training shelves, then gets a shelf and scores every book. The evaluator removes books already read and settles ties. ([why](DECISIONS.md#2026-12-21-one-interface-for-all-models)) Models 1 and 2 are built.
+
 1. Popularity baseline: recommend the most-read books.
-2. Item-kNN: "readers who read X also read Y".
+2. Item-kNN: "readers who read X also read Y". Settings come from `make tune`. ([why](DECISIONS.md#2026-12-21-how-item-knn-measures-similarity))
 3. Matrix factorization (ALS or BPR).
 4. Text-embedding model: score books by text similarity to the reader's shelf.
 5. Hybrid: blend collaborative and text scores.
@@ -40,6 +42,7 @@ Hypothesis: text helps most for cold-start books, meaning books with very few re
 - Slice results by how many training interactions each test book has (cold-start versus popular). Cold means fewer than 20 training readers. A work that passed the work filter can have fewer than 5 in training, or none. ([why](DECISIONS.md#2026-12-21-what-counts-as-a-cold-start-book))
 - Bootstrap 95% confidence intervals over users. Two models are compared on the difference per user.
 - Tune on the validation split. Run the test split once, at the end.
+- Current validation results (2026-12-21): NDCG@20 is 0.0567 for popularity and 0.1781 for item-kNN. On cold books it's 0.0000 and 0.0580. `make eval` writes the full tables to `results/validation.md`.
 
 ### Interaction rules
 

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bifrost.dataset import Dataset, load_dataset
+from bifrost.dataset import Dataset, load_dataset, sample_readers
 
 # Work 10 has three training readers, 9 and 100 have two each, 7 has none.
 TRAIN = [
@@ -63,3 +63,21 @@ def test_row_order_in_the_files_does_not_matter(data: Dataset, tmp_path: Path) -
 def test_a_book_missing_from_the_catalogue_is_an_error(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="catalogue"):
         load_dataset(_write(tmp_path / "bad", TRAIN, ["7", "9", "10"]))
+
+
+def test_a_sample_keeps_each_reader_with_their_own_book() -> None:
+    n = 1_000
+    data = Dataset(
+        work_ids=np.array([]),
+        readers=np.array([]),
+        train=None,
+        users=np.arange(n),
+        held_out=np.arange(n) * 2,
+        clean=np.arange(n) % 3 == 0,
+    )
+    sample = sample_readers(data, 100)
+    assert len(set(sample.users.tolist())) == 100  # nobody is picked twice
+    assert sample.held_out.tolist() == (sample.users * 2).tolist()
+    assert sample.clean.tolist() == (sample.users % 3 == 0).tolist()
+    assert sample.users.tolist() == sample_readers(data, 100).users.tolist()
+    assert len(sample_readers(data, 5_000).users) == n  # asking for too many is fine
