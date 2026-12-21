@@ -75,6 +75,36 @@ def test_filters_and_split_have_real_work_to_do(
     assert 0 < stats.split.users_evaluated < stats.split.users_in
 
 
+def test_two_editions_of_one_work_count_once_on_the_earliest_date(
+    run: tuple[Path, PipelineStats],
+) -> None:
+    # user50 read works 1-5 in order, then shelved a second edition of work 1.
+    out, stats = run
+    assert stats.genres["young_adult"].positives.merged == 1
+    held_out = _rows(
+        f"SELECT work_id FROM '{out / 'split/test.parquet'}' WHERE user_id = 'user50'"
+    )
+    assert held_out == [("5",)]  # it would be work 1 if the later edition had counted
+
+
+def test_same_day_books_are_not_clean(run: tuple[Path, PipelineStats]) -> None:
+    # user51 added the last three books on one day, user52 only the last two.
+    out, stats = run
+    clean = {
+        part: dict(
+            _rows(
+                f"SELECT user_id, clean FROM '{out / f'split/{part}.parquet'}' "
+                "WHERE user_id IN ('user51', 'user52')"
+            )
+        )
+        for part in ("validation", "test")
+    }
+    assert clean["validation"] == {"user51": False, "user52": True}
+    assert clean["test"] == {"user51": False, "user52": False}
+    assert 0 < stats.split.clean_test < stats.split.test_rows
+    assert 0 < stats.split.clean_validation < stats.split.validation_rows
+
+
 def test_row_counts_carry_through(run: tuple[Path, PipelineStats]) -> None:
     out, stats = run
     split = stats.split

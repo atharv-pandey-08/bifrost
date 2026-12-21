@@ -6,14 +6,14 @@ own module. The raw files are downloaded by hand and are not in git.
 
 import argparse
 import logging
-from dataclasses import dataclass
 from pathlib import Path
 
-from bifrost.data.fiction import FictionStats, build_fiction_set
+from bifrost.data.fiction import build_fiction_set
 from bifrost.data.ingest import ingest_books, ingest_interactions
-from bifrost.data.kcore import KCoreStats, build_kcore
+from bifrost.data.kcore import build_kcore
 from bifrost.data.positives import build_positives
-from bifrost.split.temporal import SplitStats, build_split
+from bifrost.data.stats import GenreStats, PipelineStats, write_report
+from bifrost.split.temporal import build_split
 
 log = logging.getLogger(__name__)
 
@@ -24,13 +24,6 @@ DOWNLOAD_PAGE = "https://mengtingwan.github.io/data/goodreads.html"
 
 class MissingRawFiles(FileNotFoundError):
     """One or more raw Goodreads files are not where they were expected."""
-
-
-@dataclass(frozen=True)
-class PipelineStats:
-    fiction: FictionStats
-    kcore: KCoreStats
-    split: SplitStats
 
 
 def _raw_file(raw: Path, kind: str, genre: str) -> Path:
@@ -49,26 +42,28 @@ def check_raw_files(raw: Path) -> None:
         )
 
 
-def _prepare_genre(raw: Path, interim: Path, genre: str) -> None:
+def _prepare_genre(raw: Path, interim: Path, genre: str) -> GenreStats:
     books = interim / f"books_{genre}.parquet"
     interactions = interim / f"interactions_{genre}.parquet"
-    ingest_books(_raw_file(raw, "books", genre), books)
-    ingest_interactions(_raw_file(raw, "interactions", genre), interactions)
-    build_positives(
+    n_books = ingest_books(_raw_file(raw, "books", genre), books)
+    ingested = ingest_interactions(_raw_file(raw, "interactions", genre), interactions)
+    positives = build_positives(
         interactions,
         books,
         interim / f"positives_{genre}.parquet",
         interim / f"works_{genre}.parquet",
     )
+    return GenreStats(n_books, ingested, positives)
 
 
 def run_pipeline(raw: Path, out: Path) -> PipelineStats:
     """Rebuild everything under out/interim and out/split. Stops at the first error."""
     check_raw_files(raw)
     interim = out / "interim"
+    genres = {}
     for genre in GENRES:
         log.info("--- %s", genre)
-        _prepare_genre(raw, interim, genre)
+        genres[genre] = _prepare_genre(raw, interim, genre)
     fiction = build_fiction_set(
         [interim / f"works_{g}.parquet" for g in GENRES],
         [interim / f"positives_{g}.parquet" for g in GENRES],
@@ -82,19 +77,21 @@ def run_pipeline(raw: Path, out: Path) -> PipelineStats:
         interim / "works_kcore.parquet",
     )
     split = build_split(interim / "positives_kcore.parquet", out / "split")
-    return PipelineStats(fiction, kcore, split)
+    return PipelineStats(genres, fiction, kcore, split)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the whole data pipeline.")
     parser.add_argument("--raw", type=Path, default=Path("data/raw"))
     parser.add_argument("--out", type=Path, default=Path("data"))
+    parser.add_argument("--report", type=Path, help="default: data_stats.md in --out")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
-        run_pipeline(args.raw, args.out)
+        stats = run_pipeline(args.raw, args.out)
     except MissingRawFiles as error:
         raise SystemExit(str(error)) from None  # a short message, not a traceback
+    write_report(stats, args.out, args.report or args.out / "data_stats.md")
 
 
 if __name__ == "__main__":
