@@ -19,9 +19,13 @@ POPULAR = [*range(1, 31), *SHARED_POPULAR, *range(121, 131)]
 REGULAR_USERS, LIGHT_USERS = 40, 10
 
 
-def _date(rng: random.Random) -> str:
-    when = datetime(2015, 1, 1, tzinfo=UTC) + timedelta(hours=rng.randrange(24 * 900))
+def _at(day: int, hour: int = 12) -> str:
+    when = datetime(2015, 1, 1, tzinfo=UTC) + timedelta(days=day, hours=hour)
     return when.strftime("%a %b %d %H:%M:%S %z %Y")
+
+
+def _date(rng: random.Random) -> str:
+    return _at(rng.randrange(900), rng.randrange(24))
 
 
 def _book(work: int, edition: int = 0) -> dict:
@@ -69,6 +73,17 @@ def _history(rng: random.Random, user: str, regular: bool) -> list[dict]:
     return [_interaction(user, w, _date(rng)) for w in works]
 
 
+def _fixed_histories() -> list[dict]:
+    # Hand-written readers for rules the random ones never hit. All Young Adult.
+    # user50 reads works 1-5 in order, then shelves a second edition of work 1.
+    rows = [_interaction("user50", w, _at(w)) for w in range(1, 6)]
+    rows.append(_interaction("user50", 1, _at(9)) | {"book_id": "11"})
+    # user51 adds the last three books on one day, user52 the last two.
+    rows += [_interaction("user51", w, _at(min(w, 5), hour=w)) for w in range(1, 8)]
+    rows += [_interaction("user52", w, _at(min(w, 5), hour=w)) for w in range(1, 7)]
+    return rows
+
+
 def _interactions(rng: random.Random) -> dict[str, list[dict]]:
     files: dict[str, list[dict]] = {genre: [] for genre in GENRE_WORKS}
     for i in range(REGULAR_USERS + LIGHT_USERS):
@@ -78,10 +93,8 @@ def _interactions(rng: random.Random) -> dict[str, list[dict]]:
             for genre, works in GENRE_WORKS.items():
                 if work in works:
                     files[genre].append(row)
-    # A second edition, a to-read row and an unusable date.
-    files["young_adult"].append(
-        _interaction("user00", 1, _date(rng)) | {"book_id": "11"}
-    )
+    files["young_adult"] += _fixed_histories()
+    # A to-read row and an unusable date.
     files["young_adult"].append(_interaction("user00", 2, _date(rng), is_read=False))
     files["young_adult"].append(_interaction("user00", 3, ""))
     return files
