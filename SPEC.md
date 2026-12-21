@@ -18,8 +18,8 @@ Hypothesis: text helps most for cold-start books, meaning books with very few re
 - Open Library, to match titles from my own reading history.
 - My own Book Tracker CSV, for a personal demo.
 - Poetry is the development subset, used to build and debug the pipeline.
-- Fiction only: a work is kept if its top 10 shelves, counting any shelves tied with the 10th, include a fiction tag and no non-fiction tag. Works with both kinds of tag, or with neither, are dropped. This leaves 138,782 works, and 35,617,583 positives from 700,596 readers (138,495 distinct works appear in those positives). The tag lists live in the code.
-- Work filter: works with fewer than 5 positives are dropped. There is no minimum per reader at this step, so light readers stay. It runs before the split, so validation and test rows count toward the 5 (a mild form of leakage). This leaves 35,566,028 positives, 700,354 readers and 118,717 works.
+- Fiction only: a work is kept if its top 10 shelves, counting any shelves tied with the 10th, include a fiction tag and no non-fiction tag. Works with both kinds of tag, or with neither, are dropped. This leaves 138,782 works, and 35,617,583 positives from 700,596 readers (138,495 distinct works appear in those positives). The tag lists live in the code. ([why](DECISIONS.md#2026-11-17-what-counts-as-fiction))
+- Work filter: works with fewer than 5 positives are dropped. There is no minimum per reader at this step, so light readers stay. It runs before the split, so validation and test rows count toward the 5 (a mild form of leakage). This leaves 35,566,028 positives, 700,354 readers and 118,717 works. ([why](DECISIONS.md#2026-11-30-drop-works-with-fewer-than-5-readers-keep-light-readers))
 
 ## Data pipeline
 
@@ -44,8 +44,8 @@ Hypothesis: text helps most for cold-start books, meaning books with very few re
 ### Interaction rules
 
 - Positive interaction: is_read = 1, any rating. A read book with rating = 0 counts; unread rows are not used. ([why](DECISIONS.md#2026-11-11-positive-interaction))
-- Works, not editions: positives are counted per reader and work, so two editions of one book count once, on the earliest date_added. A reader who appears in both subsets gets one combined history.
-- Order: by date_added, with ties broken by date_updated, then work_id compared as a number (the split works on works, which have no single book_id). This makes the order repeatable but does not show which book was read first. Within one work, editions still tie-break on book_id. Rows with no date_added are dropped and counted. ([why](DECISIONS.md#2026-11-11-ordering-timestamp))
+- Works, not editions: positives are counted per reader and work, so two editions of one book count once, on the earliest date_added. A reader who appears in both subsets gets one combined history. ([why](DECISIONS.md#2026-11-17-merge-editions-and-keep-the-earliest-row))
+- Order: by date_added, with ties broken by date_updated, then work_id compared as a number (the split works on works, which have no single book_id). This makes the order repeatable but does not show which book was read first. Within one work, editions still tie-break on book_id. Rows with no date_added are dropped and counted. ([why dates](DECISIONS.md#2026-11-11-ordering-timestamp), [why work_id](DECISIONS.md#2026-11-30-work_id-as-the-last-tie-break-in-the-split))
 - Split: per user, the last positive is test, the second-to-last is validation, and the rest is train. ([why](DECISIONS.md#2026-11-11-train-validation-and-test-split))
 - Minimum history: 5 positives (after the work filter) to be evaluated. Users with fewer stay in train only. ([why](DECISIONS.md#2026-11-11-minimum-user-history))
 - Same-day ties: report every metric on all evaluated users and on a clean slice where the held-out book was added on a later UTC day than every earlier positive. ([why](DECISIONS.md#2026-11-13-same-day-ties-in-the-split))
