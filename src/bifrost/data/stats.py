@@ -17,6 +17,7 @@ from bifrost.data.fiction import FictionStats
 from bifrost.data.ingest import IngestStats
 from bifrost.data.kcore import KCoreStats
 from bifrost.data.positives import PositivesStats
+from bifrost.markdown import share, table
 from bifrost.split.temporal import SplitStats
 
 log = logging.getLogger(__name__)
@@ -58,21 +59,6 @@ def _group(con: duckdb.DuckDBPyConnection, path: Path) -> list[int]:
     return np.bincount(bucket_of(counts), minlength=len(LABELS)).tolist()
 
 
-def _cell(value: object) -> str:
-    return f"{value:,}" if isinstance(value, int) else str(value)
-
-
-def _share(part: int, whole: int) -> str:
-    return f"{part:,} ({part / whole:.1%})" if whole else f"{part:,}"
-
-
-def _table(header: Sequence[str], rows: Sequence[Sequence[object]]) -> str:
-    # The first column is text; the others are numbers, so align them right.
-    align = ["---"] + ["---:"] * (len(header) - 1)
-    lines = [header, align, *rows]
-    return "\n".join("| " + " | ".join(map(_cell, line)) + " |" for line in lines)
-
-
 def _raw_section(genres: dict[str, GenreStats]) -> str:
     g = list(genres.values())
     rows = [
@@ -84,7 +70,7 @@ def _raw_section(genres: dict[str, GenreStats]) -> str:
         ["Positives (one per reader and work)", *(x.positives.rows_out for x in g)],
     ]
     names = [name.replace("_", " ").title() for name in genres]
-    return "## Raw files\n\n" + _table(["", *names], rows)
+    return "## Raw files\n\n" + table(["", *names], rows)
 
 
 def _steps_section(fiction: FictionStats, kcore: KCoreStats) -> str:
@@ -107,7 +93,7 @@ def _steps_section(fiction: FictionStats, kcore: KCoreStats) -> str:
     unread = fiction.works_kept - kcore.works_in
     return (
         "## From positives to the final data\n\n"
-        + _table(["After this step", "Positives", "Readers", "Works"], rows)
+        + table(["After this step", "Positives", "Readers", "Works"], rows)
         + f"\n\n{unread:,} of the fiction works were never marked as read by anyone, "
         "so the last step drops them too."
     )
@@ -119,7 +105,7 @@ def _fiction_section(fiction: FictionStats) -> str:
         ["Both fiction and non-fiction tags", fiction.mixed],
         ["Neither kind of tag", fiction.neither],
     ]
-    return "## Works removed by the fiction rule\n\n" + _table(["Why", "Works"], rows)
+    return "## Works removed by the fiction rule\n\n" + table(["Why", "Works"], rows)
 
 
 def _split_section(split: SplitStats) -> str:
@@ -129,14 +115,14 @@ def _split_section(split: SplitStats) -> str:
         [
             "Validation",
             split.validation_rows,
-            _share(split.clean_validation, evaluated),
+            share(split.clean_validation, evaluated),
         ],
-        ["Test", split.test_rows, _share(split.clean_test, evaluated)],
+        ["Test", split.test_rows, share(split.clean_test, evaluated)],
     ]
     return (
         "## Split\n\n"
-        + _table(["Part", "Rows", "Clean slice"], rows)
-        + f"\n\n{_share(evaluated, split.users_in)} of the {split.users_in:,} readers "
+        + table(["Part", "Rows", "Clean slice"], rows)
+        + f"\n\n{share(evaluated, split.users_in)} of the {split.users_in:,} readers "
         "have enough history to be evaluated. The rest stay in training. The clean "
         "slice is the readers whose held-out book was added on a later UTC day than "
         "every earlier book."
@@ -146,21 +132,21 @@ def _split_section(split: SplitStats) -> str:
 def _groups_section(works: Sequence[int], validation: Sequence[int]) -> str:
     all_works, all_books = sum(works), sum(validation)
     rows = [
-        [label, _share(w, all_works), _share(v, all_books)]
+        [label, share(w, all_works), share(v, all_books)]
         for label, w, v in zip(LABELS, works, validation, strict=True)
     ]
     cold = EDGES.index(COLD_BELOW)  # how many of the groups are cold
     rows.append(
         [
             f"**Cold (under {COLD_BELOW})**",
-            _share(sum(works[:cold]), all_works),
-            _share(sum(validation[:cold]), all_books),
+            share(sum(works[:cold]), all_works),
+            share(sum(validation[:cold]), all_books),
         ]
     )
     return (
         "## How well-read the books are\n\n"
         "Only training readers are counted.\n\n"
-        + _table(["Training readers", "Works", "Validation books"], rows)
+        + table(["Training readers", "Works", "Validation books"], rows)
     )
 
 
