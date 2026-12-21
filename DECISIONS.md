@@ -122,6 +122,13 @@ Every significant choice goes here. Each entry has the decision, the alternative
 - **Reason:** Random books are mostly obscure and easy to beat, so a sampled ranking inflates every score and can even change which model wins (Krichene and Rendle, "On Sampled Metrics for Item Recommendation", KDD 2020). Ranking all 118,717 books is slower but is what a real reader would face. Ties are common for rarely-read books, and the fiction rule already showed me that an arbitrary tie-break can change results, so every model uses the same rule. Differences per reader are a fairer comparison than overlapping intervals, because both models are scored on the same readers.
 - **Revisit if:** ranking everything is too slow for tuning. Then I'd tune on a fixed random sample of readers and still report on everyone.
 
+## 2026-12-21: One interface for all models
+
+- **Decision:** A model learns from the training shelves. It then gets a shelf (the books one person has read) and returns a score for every book. One shared evaluator removes the books already read, breaks ties and picks the top 20.
+- **Alternatives rejected:** Models that take a user id; letting each model return its own top 20.
+- **Reason:** A model that only gets shelves can't see the held-out books, and the same code can recommend to a brand-new reader in the demo. Filtering and breaking ties in one place means no model gains from doing it differently. The cost is speed: scoring everyone takes about 40 seconds, even for popularity.
+- **Revisit if:** a model can't work from a shelf alone, or the full run gets too slow to repeat.
+
 ## Template for new entries
 
 ## YYYY-MM-DD: short title
