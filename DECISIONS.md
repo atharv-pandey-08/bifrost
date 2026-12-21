@@ -58,6 +58,7 @@ Every significant choice goes here. Each entry has the decision, the alternative
 - **Alternatives rejected:** (a) split by day, with the whole last day as test and the day before as validation; (b) one global date cutoff for all users; (b′) a global cutoff with each user's first book after it as test.
 - **Reason:** Same-day ties are common: 29.4% of evaluated users at the test/validation boundary and 38.4% at validation/train. Splitting by day would leave 14,671 users (22.0%) with no training books and cut training to under half for 18,218 (27.3%). A global cutoff (validation at the 80th percentile of positives, test at the 90th) gives only 15,404 test users with at least 3 training books, and 52.1% of test positives come from users with no history before the cutoff. The next-book variant evaluates only 8,621 users. No single day dominates (the busiest holds 0.18% of positives across 1,289 users), so the ties come from many people shelving small batches, not from a few bulk imports. Keeping the rule keeps every evaluated user, and the clean slice measures how much the ties matter. All numbers are from poetry, before k-core filtering and work mapping.
 - **Revisit if:** results on the clean slice differ from the full set by more than the confidence interval, the final genre has a much higher same-day share, or I need a guarantee against cross-user leakage. In that case I'd add (b′) as a secondary check.
+- **Checked 2026-12-21:** the first condition is met. Item-kNN's NDCG@20 is 0.1781 on all readers and 0.1098 on the clean slice, a much bigger gap than the confidence intervals. Popularity drops by a similar share (0.0567 to 0.0371), so the order of the two models doesn't change. I report both numbers. Whether to add (b′) is still open.
 
 ## 2026-11-13: Young Adult as the main genre
 
@@ -107,6 +108,7 @@ Every significant choice goes here. Each entry has the decision, the alternative
 - **Alternatives rejected:** Carry book_id through the positives and fiction steps.
 - **Reason:** After merging editions, a row is about a work and no longer has a book_id. The last tie-break matters: 260,823 rows from 52,082 readers tie on both dates. Neither id says which book was really read first, so I only need an order that is the same every time. work_id gives me that without changing two finished steps. Comparing it as a number puts 9 before 10.
 - **Revisit if:** results on the clean slice differ a lot from the full set, which would mean the order of tied books matters.
+- **Checked 2026-12-21:** they do differ a lot (see [same-day ties](#2026-11-13-same-day-ties-in-the-split)). That alone doesn't show the order of tied books matters, because books shelved in one batch are also easier to guess. Testing it would take a second split with the ties reversed.
 
 ## 2026-12-21: What counts as a cold-start book
 
@@ -128,6 +130,13 @@ Every significant choice goes here. Each entry has the decision, the alternative
 - **Alternatives rejected:** Models that take a user id; letting each model return its own top 20.
 - **Reason:** A model that only gets shelves can't see the held-out books, and the same code can recommend to a brand-new reader in the demo. Filtering and breaking ties in one place means no model gains from doing it differently. The cost is speed: scoring everyone takes about 40 seconds, even for popularity.
 - **Revisit if:** a model can't work from a shelf alone, or the full run gets too slow to repeat.
+
+## 2026-12-21: How item-kNN measures similarity
+
+- **Decision:** Two books are similar when the same readers have read both (cosine similarity, on read or not read). A reader's say is divided by how many books they've read. Each book on a shelf points to its 5 nearest books, and similarities are raised to the 8th power before they're added up.
+- **Alternatives rejected:** Every reader counting the same (plain cosine); 3, 10, 20 or 50 neighbours; lower and higher powers; shrinking similarities that come from few shared readers; using ratings.
+- **Reason:** I tried 50 settings on 20,000 random validation readers and took the best NDCG@20, which was 0.1765 ([results](results/item_knn_tuning.md)). Plain cosine with 50 neighbours got 0.1172. With many neighbours, a crowd of weak links to popular books drowns out one strong link, such as the next book in a series. Fewer neighbours and a high power both fix that. Making heavy readers count for less helps most on the books I care about: over all 14,387 cold validation books, NDCG@20 is 0.0580 with it and 0.0527 without. Shrinkage is meant to stop flukes from a few shared readers, but in a quick test it halved the score on cold books. I don't use ratings, because a positive is a read at any rating.
+- **Revisit if:** short lists become a problem in the demo. With 5 neighbours, about 18% of readers get fewer than 20 recommendations. 10 neighbours fills most of those lists and scores almost the same (NDCG@20 is 0.0002 lower over all readers).
 
 ## Template for new entries
 

@@ -1,4 +1,4 @@
-.PHONY: data train eval serve
+.PHONY: data train tune eval serve
 
 # Where the raw Goodreads files are, and where the data goes.
 RAW_DIR ?= data/raw
@@ -16,6 +16,10 @@ data:
 
 train:
 	@echo "TODO: train"
+
+# Tries item-kNN settings on a sample of validation readers.
+tune:
+	uv run python -m bifrost.eval.tune --data "$(OUT_DIR)" --results "$(RESULTS)"
 
 eval:
 	uv run python -m bifrost.eval.run --data "$(OUT_DIR)" --results "$(RESULTS)"

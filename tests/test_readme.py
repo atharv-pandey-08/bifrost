@@ -55,3 +55,13 @@ def test_data_numbers_come_from_the_report() -> None:
     assert len(numbers) >= 10  # the section must really be there
     missing = [n for n in numbers if n not in report]
     assert not missing, f"not in results/data_stats.md: {missing}"
+
+
+def test_model_results_come_from_the_report() -> None:
+    # Scores like 0.1781, percentages and large counts must all be in the report.
+    section = README.split("## Results so far\n")[1].split("\n## ")[0]
+    numbers = re.findall(r"\d{1,3}(?:,\d{3})+|\d+\.\d+%?", section)
+    report = (ROOT / "results" / "validation.md").read_text(encoding="utf-8")
+    assert len(numbers) >= 10  # the section must really be there
+    missing = [n for n in numbers if n not in report]
+    assert not missing, f"not in results/validation.md: {missing}"
