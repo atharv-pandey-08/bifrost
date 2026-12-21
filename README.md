@@ -33,21 +33,34 @@ My hypothesis is that text helps most for books with very few readers. It may be
 |---|---|---|
 | ● | **Setup and decisions:** spec, rules, genre, split design | Done |
 | ● | **Ingest:** raw Goodreads files into typed Parquet with DuckDB | Done |
-| ◐ | **Data pipeline:** positives, merging editions, k-core filter, stats report | In progress |
-| ○ | **Split:** per-user temporal split with leakage tests | Next |
+| ● | **Data pipeline:** positives, merging editions and genres, fiction filter, data report | Done |
+| ● | **Split:** per-reader split by time, with leak checks | Done |
 | ○ | **Five models:** popularity, item-kNN, matrix factorization, text, hybrid | Planned |
 | ○ | **Evaluation:** NDCG@20 and Recall@20 with bootstrap confidence intervals | Planned |
 | ○ | **Serving and demo:** FastAPI, HNSW index, Gradio page | Planned |
 
 *● done, ◐ in progress, ○ not started.*
 
-**What exists today** (real numbers, from the Goodreads Young Adult subset):
-
-- **34,919,254** interactions from **644,686** readers across **93,398** books, loaded into Parquet in about 16 seconds on a laptop.
-- 0 rows lost in ingest. Rows without a usable date would be dropped and counted, and none were.
-- Tests run on small made-up files, so they need no real data.
-
 There are **no model results yet**, so there's no results table here. It will go in when the numbers exist and can be reproduced with one command.
+
+<img src="docs/assets/divider.svg" alt="" width="100%">
+
+## The data
+
+Two Goodreads genres, **Young Adult** and **Fantasy & Paranormal**, combined into one fiction data set. The raw files hold about 90 million interactions. Roughly half are "want to read", which I don't count. What's left is *positives*: one reader who read one book.
+
+| After this step | Positives | Books |
+|---|---:|---:|
+| Both genres added together | 43,342,131 | 156,939 |
+| Each reader and book counted once | 36,259,947 | 147,425 |
+| Fiction only | 35,617,583 | 138,782 |
+| Books with at least 5 readers | **35,566,028** | **118,717** |
+
+- **Counting once matters.** The genres share books and readers, so adding them together would count 7 million positives twice.
+- **700,354 readers** remain, and 547,470 of them have read enough to be evaluated.
+- **Rarely-read books are easy to miss.** 41.5% of the books are cold (under 20 training readers), but only 2.6% of the validation books are. One overall average would hide them, so I'll report results by how well-read a book is.
+
+Every number comes from the [data report](results/data_stats.md) that `make data` writes, and a test fails if this section and the report disagree. The full run takes about a minute on my laptop (Apple M5 Pro).
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
