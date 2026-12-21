@@ -108,6 +108,20 @@ Every significant choice goes here. Each entry has the decision, the alternative
 - **Reason:** After merging editions, a row is about a work and no longer has a book_id. The last tie-break matters: 260,823 rows from 52,082 readers tie on both dates. Neither id says which book was really read first, so I only need an order that is the same every time. work_id gives me that without changing two finished steps. Comparing it as a number puts 9 before 10.
 - **Revisit if:** results on the clean slice differ a lot from the full set, which would mean the order of tied books matters.
 
+## 2026-12-21: What counts as a cold-start book
+
+- **Decision:** A book is cold if it has fewer than 20 readers in the training data. I report results for every group (0–4, 5–19, 20–99, 100–999, 1,000–9,999 and 10,000+ readers) and use "cold" for the headline.
+- **Alternatives rejected:** Under 5 readers; under 100 readers.
+- **Reason:** I fixed this before scoring any model, so the results can't influence it. Under 20 gives 14,387 validation books (2.6%), which is enough for a solid comparison, and covers 41.5% of the catalogue. Under 5 is the strictest meaning of cold but has only 1,477 validation books, so its confidence intervals would be wide. Under 100 would call 77% of the catalogue cold, which weakens the claim. Only training readers count, because that's all a model gets to see.
+- **Revisit if:** results change sharply inside the cold group, so one label hides two different stories.
+
+## 2026-12-21: How models are scored
+
+- **Decision:** For each reader, a model ranks every book in the catalogue except the ones in their training history. I compare the top 20 with the one held-out book, using NDCG@20 and Recall@20, and also report catalogue coverage and the mean popularity of the recommendations. When two books have the same score, the one with more training readers goes first, then the lower work_id. Intervals are 95% bootstrap intervals over readers (1,000 resamples). To compare two models, I bootstrap the difference for each reader.
+- **Alternatives rejected:** Rank the held-out book against about 100 random books; allow books the reader has already read; leave score ties to row order; compare two models by checking whether their intervals overlap.
+- **Reason:** Random books are mostly obscure and easy to beat, so a sampled ranking inflates every score and can even change which model wins (Krichene and Rendle, "On Sampled Metrics for Item Recommendation", KDD 2020). Ranking all 118,717 books is slower but is what a real reader would face. Ties are common for rarely-read books, and the fiction rule already showed me that an arbitrary tie-break can change results, so every model uses the same rule. Differences per reader are a fairer comparison than overlapping intervals, because both models are scored on the same readers.
+- **Revisit if:** ranking everything is too slow for tuning. Then I'd tune on a fixed random sample of readers and still report on everyone.
+
 ## Template for new entries
 
 ## YYYY-MM-DD: short title
