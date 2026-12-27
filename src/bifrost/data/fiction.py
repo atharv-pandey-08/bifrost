@@ -13,6 +13,8 @@ from pathlib import Path
 
 import duckdb
 
+from bifrost.sql import quoted, scalar
+
 log = logging.getLogger(__name__)
 
 # How many of a work's most-voted shelves are looked at when deciding its kind.
@@ -83,11 +85,6 @@ class FictionStats:
     positives_kept: int  # pairs whose work is kept
 
 
-def _q(path: Path) -> str:
-    # Single-quote a path for DuckDB SQL (paths here are ours, not user input).
-    return "'" + str(path).replace("'", "''") + "'"
-
-
 def _tags(tags: Sequence[str]) -> str:
     return ", ".join("'" + t.replace("'", "''") + "'" for t in tags)
 
@@ -95,7 +92,7 @@ def _tags(tags: Sequence[str]) -> str:
 def _union(paths: Sequence[Path], select: str) -> str:
     # One SELECT per file, tagged with its position so ties go to the earlier file.
     parts = [
-        f"SELECT {i} AS src, {select} FROM read_parquet({_q(p)})"
+        f"SELECT {i} AS src, {select} FROM read_parquet({quoted(p)})"
         for i, p in enumerate(paths)
     ]
     return " UNION ALL BY NAME ".join(parts)
@@ -126,61 +123,62 @@ def _classify(con: duckdb.DuckDBPyConnection) -> None:
             SELECT work_id, x.name AS name, try_cast(x.count AS BIGINT) AS votes
             FROM (SELECT work_id, unnest(popular_shelves) AS x FROM w)
         ), cutoff AS (
-            -- votes of the TOP_SHELVES-th shelf (the smallest vote count among the top ones)
+            -- The fewest votes among the top shelves, so ties with the last one count.
             SELECT work_id, min(votes) AS votes FROM (
-                SELECT work_id, votes,
-                       row_number() OVER (PARTITION BY work_id ORDER BY votes DESC NULLS LAST) AS rk
+                SELECT work_id, votes, row_number() OVER (
+                    PARTITION BY work_id ORDER BY votes DESC NULLS LAST
+                ) AS rk
                 FROM s
             ) WHERE rk <= {TOP_SHELVES} GROUP BY work_id
+        ), top AS (
+            SELECT work_id, s.name FROM s JOIN cutoff c USING (work_id)
+            WHERE s.votes >= c.votes
         )
         SELECT w.work_id,
-               coalesce(bool_or(s.name IN ({_tags(FICTION_TAGS)}) AND s.votes >= c.votes), false) AS fic,
-               coalesce(bool_or(s.name IN ({_tags(NONFICTION_TAGS)}) AND s.votes >= c.votes), false) AS nf
-        FROM w LEFT JOIN s USING (work_id) LEFT JOIN cutoff c USING (work_id)
+               coalesce(bool_or(top.name IN ({_tags(FICTION_TAGS)})), false) AS fic,
+               coalesce(bool_or(top.name IN ({_tags(NONFICTION_TAGS)})), false) AS nf
+        FROM w LEFT JOIN top USING (work_id)
         GROUP BY w.work_id
     """)
 
 
 def _make_positives(con: duckdb.DuckDBPyConnection, positives: Sequence[Path]) -> None:
-    # A reader/work pair in several subsets keeps its earliest shelving (the same rule
-    # as the per-genre step). Ties fall back to date_updated, then the earlier file.
+    # A pair in several subsets keeps its earliest shelving, like the per-genre step.
+    # Ties fall back to date_updated, then the earlier file.
     cols = "user_id, work_id, rating, date_added, date_updated"
     con.execute(f"""
         CREATE TEMP TABLE u AS
         SELECT * EXCLUDE (src) FROM ({_union(positives, cols)})
         QUALIFY row_number() OVER (
-            PARTITION BY user_id, work_id ORDER BY date_added, date_updated NULLS LAST, src
+            PARTITION BY user_id, work_id
+            ORDER BY date_added, date_updated NULLS LAST, src
         ) = 1
     """)
-
-
-def _scalar(con: duckdb.DuckDBPyConnection, sql: str) -> int:
-    (value,) = con.execute(sql).fetchone()
-    return int(value or 0)
 
 
 def _stats(
     con: duckdb.DuckDBPyConnection, works: Sequence[Path], positives: Sequence[Path]
 ) -> FictionStats:
-    count = lambda p: _scalar(con, f"SELECT count(*) FROM read_parquet({_q(p)})")
-    works_in, positives_in = sum(map(count, works)), sum(map(count, positives))
-    works_union = _scalar(con, "SELECT count(*) FROM w")
-    kinds = con.execute("""
-        SELECT count(*) FILTER (WHERE fic AND NOT nf), count(*) FILTER (WHERE nf AND NOT fic),
-               count(*) FILTER (WHERE fic AND nf), count(*) FILTER (WHERE NOT fic AND NOT nf)
-        FROM cls""").fetchone()
-    kept = _scalar(
-        con, "SELECT count(*) FROM u JOIN cls USING (work_id) WHERE fic AND NOT nf"
-    )
+    def count(sql: str) -> int:
+        return scalar(con, f"SELECT count(*) FROM {sql}")
+
+    def rows(paths: Sequence[Path]) -> int:
+        return sum(count(f"read_parquet({quoted(p)})") for p in paths)
+
+    works_in, works_union = rows(works), count("w")
+    fiction = count("cls WHERE fic AND NOT nf")
     return FictionStats(
-        works_in,
-        works_union,
-        works_in - works_union,
-        *kinds,
-        kinds[0],
-        positives_in,
-        _scalar(con, "SELECT count(*) FROM u"),
-        kept,
+        works_in=works_in,
+        works_union=works_union,
+        works_shared=works_in - works_union,
+        fiction=fiction,
+        nonfiction=count("cls WHERE nf AND NOT fic"),
+        mixed=count("cls WHERE fic AND nf"),
+        neither=count("cls WHERE NOT fic AND NOT nf"),
+        works_kept=fiction,
+        positives_in=rows(positives),
+        positives_union=count("u"),
+        positives_kept=count("u JOIN cls USING (work_id) WHERE fic AND NOT nf"),
     )
 
 
@@ -190,19 +188,19 @@ def build_fiction_set(
     out_works: Path,
     out_positives: Path,
 ) -> FictionStats:
-    """Merge subsets, keep fiction-only works, write both Parquet files, return counts."""
+    """Merge subsets, keep fiction, write both Parquet files and return the counts."""
     out_works.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     _make_works(con, works)
     _classify(con)
     _make_positives(con, positives)
-    keep = "SELECT work_id FROM cls WHERE fic AND NOT nf"
-    con.execute(
-        f"COPY (SELECT * FROM w WHERE work_id IN ({keep})) TO {_q(out_works)} (FORMAT parquet)"
-    )
-    con.execute(
-        f"COPY (SELECT * FROM u WHERE work_id IN ({keep})) TO {_q(out_positives)} (FORMAT parquet)"
-    )
+    for source, path in (("w", out_works), ("u", out_positives)):
+        con.execute(f"""
+            COPY (
+                SELECT * FROM {source}
+                WHERE work_id IN (SELECT work_id FROM cls WHERE fic AND NOT nf)
+            ) TO {quoted(path)} (FORMAT parquet)
+        """)
     stats = _stats(con, works, positives)
     log.info("fiction: %s", stats)
     return stats

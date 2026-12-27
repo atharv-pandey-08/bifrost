@@ -11,6 +11,8 @@ from pathlib import Path
 
 import duckdb
 
+from bifrost.sql import quoted
+
 log = logging.getLogger(__name__)
 
 # Goodreads date_added looks like "Fri Aug 25 13:55:02 -0700 2017".
@@ -38,13 +40,8 @@ class IngestStats:
     rows_written: int
 
 
-def _q(path: Path) -> str:
-    # Single-quote a path for DuckDB SQL (paths here are ours, not user input).
-    return "'" + str(path).replace("'", "''") + "'"
-
-
 def _read_json(src: Path, columns: str) -> str:
-    return f"read_json({_q(src)}, format='newline_delimited', columns={columns})"
+    return f"read_json({quoted(src)}, format='newline_delimited', columns={columns})"
 
 
 def ingest_interactions(src: Path, dst: Path) -> IngestStats:
@@ -60,15 +57,15 @@ def ingest_interactions(src: Path, dst: Path) -> IngestStats:
                    try_strptime(date_added, '{DATE_FORMAT}') AS date_added,
                    try_strptime(date_updated, '{DATE_FORMAT}') AS date_updated
             FROM {_read_json(src, INTERACTION_COLUMNS)}
-        ) TO {_q(stage)} (FORMAT parquet)
+        ) TO {quoted(stage)} (FORMAT parquet)
     """)
     # Pass 2 is cheap (columnar): count, then write only rows with a date.
     read, kept = con.execute(
-        f"SELECT count(*), count(date_added) FROM read_parquet({_q(stage)})"
+        f"SELECT count(*), count(date_added) FROM read_parquet({quoted(stage)})"
     ).fetchone()
     con.execute(f"""
-        COPY (SELECT * FROM read_parquet({_q(stage)}) WHERE date_added IS NOT NULL)
-        TO {_q(dst)} (FORMAT parquet)
+        COPY (SELECT * FROM read_parquet({quoted(stage)}) WHERE date_added IS NOT NULL)
+        TO {quoted(dst)} (FORMAT parquet)
     """)
     stage.unlink()
     stats = IngestStats(read, read - kept, kept)
@@ -90,9 +87,9 @@ def ingest_books(src: Path, dst: Path) -> int:
                    try_cast(average_rating AS DOUBLE) AS average_rating,
                    popular_shelves
             FROM {_read_json(src, BOOK_COLUMNS)}
-        ) TO {_q(dst)} (FORMAT parquet)
+        ) TO {quoted(dst)} (FORMAT parquet)
     """)
-    (n,) = con.execute(f"SELECT count(*) FROM read_parquet({_q(dst)})").fetchone()
+    (n,) = con.execute(f"SELECT count(*) FROM read_parquet({quoted(dst)})").fetchone()
     log.info("books: %s rows", n)
     return n
 

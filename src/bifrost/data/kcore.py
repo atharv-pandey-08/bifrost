@@ -13,6 +13,8 @@ from pathlib import Path
 
 import duckdb
 
+from bifrost.sql import quoted
+
 log = logging.getLogger(__name__)
 
 
@@ -25,11 +27,6 @@ class KCoreStats:
     users_out: int
     works_out: int
     rounds: int  # passes that removed at least one row
-
-
-def _q(path: Path) -> str:
-    # Single-quote a path for DuckDB SQL (paths here are ours, not user input).
-    return "'" + str(path).replace("'", "''") + "'"
 
 
 def _counts(con: duckdb.DuckDBPyConnection) -> tuple[int, int, int]:
@@ -65,12 +62,12 @@ def _write(
 ) -> None:
     out_positives.parent.mkdir(parents=True, exist_ok=True)
     out_works.parent.mkdir(parents=True, exist_ok=True)
-    con.execute(f"COPY k TO {_q(out_positives)} (FORMAT parquet)")
+    con.execute(f"COPY k TO {quoted(out_positives)} (FORMAT parquet)")
     con.execute(f"""
         COPY (
-            SELECT * FROM read_parquet({_q(works)})
+            SELECT * FROM read_parquet({quoted(works)})
             WHERE work_id IN (SELECT work_id FROM k)
-        ) TO {_q(out_works)} (FORMAT parquet)
+        ) TO {quoted(out_works)} (FORMAT parquet)
     """)
 
 
@@ -82,9 +79,11 @@ def build_kcore(
     min_user: int = 1,
     min_work: int = 5,
 ) -> KCoreStats:
-    """Filter positives to the floors, write matching works, return before/after counts."""
+    """Filter positives to the floors, write matching works and return the counts."""
     con = duckdb.connect()
-    con.execute(f"CREATE TEMP TABLE k AS SELECT * FROM read_parquet({_q(positives)})")
+    con.execute(
+        f"CREATE TEMP TABLE k AS SELECT * FROM read_parquet({quoted(positives)})"
+    )
     before = _counts(con)
     rounds = _filter_until_stable(con, min_user, min_work)
     stats = KCoreStats(*before, *_counts(con), rounds)
