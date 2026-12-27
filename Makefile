@@ -1,4 +1,4 @@
-.PHONY: data train tune eval serve
+.PHONY: data tune eval
 
 # Where the raw Goodreads files are, and where the data goes.
 RAW_DIR ?= data/raw
@@ -11,18 +11,14 @@ else
 RESULTS ?= $(OUT_DIR)
 endif
 
+# Raw files to the train, validation and test split, plus the data report.
 data:
 	uv run python -m bifrost.data.pipeline --raw "$(RAW_DIR)" --out "$(OUT_DIR)" --report "$(RESULTS)/data_stats.md"
-
-train:
-	@echo "TODO: train"
 
 # Tries item-kNN settings on a sample of validation readers.
 tune:
 	uv run python -m bifrost.eval.tune --data "$(OUT_DIR)" --results "$(RESULTS)"
 
+# Scores every model, and writes the report and the README chart.
 eval:
 	uv run python -m bifrost.eval.run --data "$(OUT_DIR)" --results "$(RESULTS)"
-
-serve:
-	@echo "TODO: serve"

@@ -21,8 +21,8 @@ Every significant choice goes here. Each entry has the decision, the alternative
 
 - **Decision:** Rename the project from Shelf-Aware to Bifrost (package name `bifrost`).
 - **Alternatives rejected:** Shelf-Aware.
-- **Reason:** I wanted for there to be a cool name not like shelf aware or anything
-- **Revisit if:** Bifrost is a misleading name
+- **Reason:** I wanted a cool name, and Shelf-Aware wasn't one. The README explains what Bifrost stands for here.
+- **Revisit if:** the name turns out to be misleading.
 
 ## 2026-11-11: Positive interaction
 
@@ -58,7 +58,7 @@ Every significant choice goes here. Each entry has the decision, the alternative
 - **Alternatives rejected:** (a) split by day, with the whole last day as test and the day before as validation; (b) one global date cutoff for all users; (b′) a global cutoff with each user's first book after it as test.
 - **Reason:** Same-day ties are common: 29.4% of evaluated users at the test/validation boundary and 38.4% at validation/train. Splitting by day would leave 14,671 users (22.0%) with no training books and cut training to under half for 18,218 (27.3%). A global cutoff (validation at the 80th percentile of positives, test at the 90th) gives only 15,404 test users with at least 3 training books, and 52.1% of test positives come from users with no history before the cutoff. The next-book variant evaluates only 8,621 users. No single day dominates (the busiest holds 0.18% of positives across 1,289 users), so the ties come from many people shelving small batches, not from a few bulk imports. Keeping the rule keeps every evaluated user, and the clean slice measures how much the ties matter. All numbers are from poetry, before k-core filtering and work mapping.
 - **Revisit if:** results on the clean slice differ from the full set by more than the confidence interval, the final genre has a much higher same-day share, or I need a guarantee against cross-user leakage. In that case I'd add (b′) as a secondary check.
-- **Checked 2026-12-21:** the first condition is met. Item-kNN's NDCG@20 is 0.1781 on all readers and 0.1098 on the clean slice, a much bigger gap than the confidence intervals. Popularity drops by a similar share (0.0567 to 0.0371), so the order of the two models doesn't change. I report both numbers. Whether to add (b′) is still open.
+- **Checked 2026-12-21:** the first condition is met. Item-kNN's NDCG@20 is 0.1781 on all readers and 0.1098 on the clean slice, a much bigger gap than the confidence intervals. Popularity drops by a similar share (0.0567 to 0.0371), so the order of the two models doesn't change. I report both numbers. Whether to add (b′) was still open here. It's settled in [the test by date](#2026-12-26-a-second-test-by-date-for-books-that-are-really-new).
 
 ## 2026-11-13: Young Adult as the main genre
 
@@ -69,10 +69,10 @@ Every significant choice goes here. Each entry has the decision, the alternative
 
 ## 2026-11-17: Merging data sets into one big one
 
-- **Decision:** Collected all the data for YA and fantasy instead of fantasy just being a backup option
-- **Alternatives rejected:** Having the standalone YA set and keeping the fantasy set as a backup
-- **Reason:** Although Young Adult is a good data set, there was no reason to also not include fantasy. I like fantasy too so I want to include it instead of restricting myself to just the YA data set
-- **Revisit if:** This combined data set is to much further down the road in this project
+- **Decision:** Use all of the Young Adult and Fantasy & Paranormal data together, instead of keeping fantasy as a backup.
+- **Alternatives rejected:** Young Adult on its own, with fantasy as a backup.
+- **Reason:** Young Adult is a good data set, but there was no reason to leave fantasy out. I like fantasy too, so I didn't want to restrict myself.
+- **Revisit if:** the combined data turns out to be too much further down the road.
 
 ## 2026-11-17: Merge editions and keep the earliest row
 
@@ -135,8 +135,45 @@ Every significant choice goes here. Each entry has the decision, the alternative
 
 - **Decision:** Two books are similar when the same readers have read both (cosine similarity, on read or not read). A reader's say is divided by how many books they've read. Each book on a shelf points to its 5 nearest books, and similarities are raised to the 8th power before they're added up.
 - **Alternatives rejected:** Every reader counting the same (plain cosine); 3, 10, 20 or 50 neighbours; lower and higher powers; shrinking similarities that come from few shared readers; using ratings.
-- **Reason:** I tried 50 settings on 20,000 random validation readers and took the best NDCG@20, which was 0.1765 ([results](results/item_knn_tuning.md)). Plain cosine with 50 neighbours got 0.1172. With many neighbours, a crowd of weak links to popular books drowns out one strong link, such as the next book in a series. Fewer neighbours and a high power both fix that. Making heavy readers count for less helps most on the books I care about: over all 14,387 cold validation books, NDCG@20 is 0.0580 with it and 0.0527 without. Shrinkage is meant to stop flukes from a few shared readers, but in a quick test it halved the score on cold books. I don't use ratings, because a positive is a read at any rating.
+- **Reason:** I tried 50 settings on 20,000 random validation readers and took the best NDCG@20, which was 0.1765. Plain cosine with 50 neighbours got 0.1172. With many neighbours, a crowd of weak links to popular books drowns out one strong link, such as the next book in a series. Fewer neighbours and a high power both fix that. Making heavy readers count for less helps most on the books I care about: over all 14,387 cold validation books, NDCG@20 is 0.0580 with it and 0.0527 without. Shrinkage is meant to stop flukes from a few shared readers, but in a quick test it halved the score on cold books. I don't use ratings, because a positive is a read at any rating.
 - **Revisit if:** short lists become a problem in the demo. With 5 neighbours, about 18% of readers get fewer than 20 recommendations. 10 neighbours fills most of those lists and scores almost the same (NDCG@20 is 0.0002 lower over all readers).
+- **Changed 2026-12-26:** when I moved tuning to the discovery test, the simplest version won: 8 neighbours, power 1, every reader counting the same ([results](results/item_knn_tuning.md)). It scores 0.0749 on the tuning sample, against 0.0616 for the settings above. The high power and the damping were mostly good at finding the next book in a series, which no longer counts. The cost is on cold books: over all 11,266 of them, NDCG@20 is 0.0301 with the new settings and 0.0364 with the old ones. I still tune on the whole test, because one rule for every model is what makes them comparable. Two other things I tried: powers under 1 add at most 0.0006, which is within chance, and letting books link only outside their own series is worse (0.0699 at best).
+
+## 2026-12-26: Judge the models on discovery
+
+- **Decision:** The main test uses only readers whose held-out book is outside every series they had already started, and no model may recommend books from those series. All tuning uses this test, and its results come first. The standard test, where any unread book counts, is reported next to it.
+- **Alternatives rejected:** Keep the standard test as the headline and show this one as an extra row; leave series out of it and say nothing; hide those books from the test but still let models recommend them.
+- **Reason:** 37.0% of the held-out books continue a series the reader had started, and they give item-kNN 76.6% of its hits. That isn't discovery: nobody needs help finding book 4. It also hides my question. The same people read a whole series, so behaviour always wins there, and text would look useless whatever it can do. On the 345,066 readers that are left, item-kNN's Recall@20 is 0.1638, not 0.3043. Started series have to leave the recommendations too. Otherwise they fill the list, and a model loses points for books the test doesn't count.
+- **Revisit if:** the two tests rank the models differently and I can't explain why.
+
+## 2026-12-26: Which books share a series
+
+- **Decision:** Use the series file that comes with the Goodreads data. Two books are in the same series if their series records match in every field. A book can be in several series, and shared worlds like Discworld count as one.
+- **Alternatives rejected:** Read the series from the title, as in "(Harry Potter, #1)"; match series by name only.
+- **Reason:** I tried titles first. They show a series for 53.9% of books, against 66.3% in the file, and they miss the Dark Tower and the Harry Potter companion books. In a sample of the discovery test, 11% of the held-out books were in a series the title didn't show, and item-kNN found 29% of those, against 12% of books in no series. That would have flattered it. The ids can't be compared directly, because each one stands for one book's place in one series. The name isn't enough either: at least eight different series are called "The Guardians".
+- **Revisit if:** big shared worlds hide too many good recommendations. Goodreads puts 270 of these books in Forgotten Realms.
+
+## 2026-12-26: A second test by date, for books that are really new
+
+- **Decision:** After the five models are built, add a second test with one cut-off date for everyone, July 1, 2016. Models train only on what was shelved before it, and each reader's next book is the test. Until then I call cold books "rarely read", not "new".
+- **Alternatives rejected:** Only fix the wording; replace the current split completely; a cut-off in January 2016 or January 2017.
+- **Reason:** I ask about new books, but a cold book in my split isn't always new. 26,151 held-out books had under 20 readers when they were shelved, and 11,764 of them found more readers later. The training data includes those later readers, so the models can see the future. One date for everyone stops that. With July 2016, 200,241 readers have at least 5 books before the date, and 14,659 of their next books had under 20 readers at that point. An earlier date leaves less to train on, and a later one leaves fewer readers to test. This answers what I left open under [same-day ties](#2026-11-13-same-day-ties-in-the-split).
+- **Open:** some of those next books are in my test split. I have to choose how to keep that closed before I build this.
+- **Revisit if:** too few of the new books have a usable description for text to be tested fairly.
+
+## 2026-12-26: Descriptions only, no reviews
+
+- **Decision:** "Book text" means a book's description. I don't use reviews.
+- **Alternatives rejected:** Download the review files too, several more gigabytes.
+- **Reason:** A new book has a description but no reviews, because reviews only exist once people have read it. Using them would bring reader behaviour back in through the side door. One limit I already know: 13.0% of the cold validation books have no description and 10.7% are marked as not English, against 1.8% and 2.3% of the others. Text can't help with all of them.
+- **Revisit if:** descriptions turn out to be too short, or too much like adverts, to tell books apart.
+
+## 2026-12-26: The demo runs in the browser
+
+- **Decision:** The demo is a page on my website: pick a few books, get recommendations with a reason for each, and switch between models. It runs in the browser from small model files. This replaces the FastAPI service, the HNSW index and the Gradio page in my first plan.
+- **Alternatives rejected:** A FastAPI service with a demo page; an HNSW index to make search faster.
+- **Reason:** Comparing a shelf with all 118,717 books takes about 2 ms, so an index that only gives approximate answers would save nothing. Free hosting for a service goes to sleep, and visitors have to wait for it to wake up, as they do on my Chess Coach demo. A page loads at once and costs nothing. The data terms don't allow sharing the data, so the page gets no descriptions and nobody's reading history.
+- **Revisit if:** the model files are too big for a quick first load, or I want to show a backend service.
 
 ## Template for new entries
 

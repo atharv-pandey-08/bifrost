@@ -132,7 +132,7 @@ def test_no_leakage_on_random_histories(tmp_path: Path, seed: int) -> None:
     for held, earlier in [(test, earlier_than_test), (valid, train)]:
         pairs = f"SELECT 1 FROM {held} h JOIN {earlier} e USING (user_id)"
         assert _count(f"{pairs} WHERE h.date_added < e.date_added") == 0
-        # clean must be true exactly when the held-out day is later than all earlier days.
+        # clean must be true exactly when the held-out day is later than all others.
         wrong = (
             f"SELECT h.user_id FROM {held} h JOIN {earlier} e USING (user_id) "
             "GROUP BY h.user_id, h.clean, h.date_added "

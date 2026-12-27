@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 430" role="img" aria-label="How often each model puts the hidden book in its top 20" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<rect width="860" height="430" rx="10" fill="#1a1410"></rect>
+<text x="26" y="36" fill="#e9dcc0" font-size="19" font-weight="600">How often the hidden book is in the top 20</text>
+<text x="26" y="58" fill="#b5a78c" font-size="13">Discovery test: only books outside the series a reader has started</text>
+<text x="431.0" y="412" fill="#b5a78c" font-size="13" text-anchor="middle">Readers the hidden book has in the training data</text>
+<rect x="66" y="118" fill="#241b15" width="219.0" height="242"></rect>
+<text x="76" y="138" fill="#b5a78c" font-size="12">cold books</text>
+<path d="M66 360.0H796" stroke="#3b3028"></path>
+<text x="56" y="364.0" fill="#b5a78c" font-size="12" text-anchor="end">0%</text>
+<path d="M66 299.5H796" stroke="#3b3028"></path>
+<text x="56" y="303.5" fill="#b5a78c" font-size="12" text-anchor="end">10%</text>
+<path d="M66 239.0H796" stroke="#3b3028"></path>
+<text x="56" y="243.0" fill="#b5a78c" font-size="12" text-anchor="end">20%</text>
+<path d="M66 178.5H796" stroke="#3b3028"></path>
+<text x="56" y="182.5" fill="#b5a78c" font-size="12" text-anchor="end">30%</text>
+<path d="M66 118.0H796" stroke="#3b3028"></path>
+<text x="56" y="122.0" fill="#b5a78c" font-size="12" text-anchor="end">40%</text>
+<text x="66.0" y="382" fill="#b5a78c" font-size="12" text-anchor="middle">0–4</text>
+<text x="212.0" y="382" fill="#b5a78c" font-size="12" text-anchor="middle">5–19</text>
+<text x="358.0" y="382" fill="#b5a78c" font-size="12" text-anchor="middle">20–99</text>
+<text x="504.0" y="382" fill="#b5a78c" font-size="12" text-anchor="middle">100–999</text>
+<text x="650.0" y="382" fill="#b5a78c" font-size="12" text-anchor="middle">1,000–9,999</text>
+<text x="796.0" y="382" fill="#b5a78c" font-size="12" text-anchor="middle">10,000+</text>
+<path d="M26 85h20" stroke="#d0643a" stroke-width="2"></path>
+<circle cx="36" cy="85" r="4" fill="#d0643a"></circle>
+<text x="54" y="89.5" fill="#e9dcc0" font-size="13">Popularity</text>
+<path d="M155.0 85h20" stroke="#4f8fd6" stroke-width="2"></path>
+<circle cx="165.0" cy="85" r="4" fill="#4f8fd6"></circle>
+<text x="183.0" y="89.5" fill="#e9dcc0" font-size="13">Item-kNN</text>
+<path d="M66.0 360.0L212.0 360.0L358.0 360.0L504.0 360.0L650.0 360.0L796.0 197.7" stroke="#d0643a" stroke-width="2" fill="none"></path>
+<circle cx="66.0" cy="360.0" r="5" fill="#d0643a" stroke="#1a1410" stroke-width="2"></circle>
+<circle cx="212.0" cy="360.0" r="5" fill="#d0643a" stroke="#1a1410" stroke-width="2"></circle>
+<circle cx="358.0" cy="360.0" r="5" fill="#d0643a" stroke="#1a1410" stroke-width="2"></circle>
+<circle cx="504.0" cy="360.0" r="5" fill="#d0643a" stroke="#1a1410" stroke-width="2"></circle>
+<circle cx="650.0" cy="360.0" r="5" fill="#d0643a" stroke="#1a1410" stroke-width="2"></circle>
+<circle cx="796.0" cy="197.7" r="5" fill="#d0643a" stroke="#1a1410" stroke-width="2"></circle>
+<path d="M66.0 310.8L212.0 320.9L358.0 326.9L504.0 330.7L650.0 317.3L796.0 167.0" stroke="#4f8fd6" stroke-width="2" fill="none"></path>
+<circle cx="66.0" cy="310.8" r="5" fill="#4f8fd6" stroke="#1a1410" stroke-width="2"></circle>
+<circle cx="212.0" cy="320.9" r="5" fill="#4f8fd6" stroke="#1a1410" stroke-width="2"></circle>
+<circle cx="358.0" cy="326.9" r="5" fill="#4f8fd6" stroke="#1a1410" stroke-width="2"></circle>
+<circle cx="504.0" cy="330.7" r="5" fill="#4f8fd6" stroke="#1a1410" stroke-width="2"></circle>
+<circle cx="650.0" cy="317.3" r="5" fill="#4f8fd6" stroke="#1a1410" stroke-width="2"></circle>
+<circle cx="796.0" cy="167.0" r="5" fill="#4f8fd6" stroke="#1a1410" stroke-width="2"></circle>
+<text x="808" y="202.2" fill="#e9dcc0" font-size="13">27%</text>
+<text x="808" y="171.5" fill="#e9dcc0" font-size="13">32%</text>
+</svg>

@@ -1,4 +1,4 @@
-"""Split each reader's positives by time: the last to test, the one before to validation.
+"""Split each reader's positives by time: last to test, the one before to validation.
 
 Readers with fewer than min_positives stay entirely in train. Held-out rows get a
 `clean` flag: true when the book was added on a later UTC day than every earlier
@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import duckdb
+
+from bifrost.sql import quoted, scalar
 
 log = logging.getLogger(__name__)
 
@@ -42,23 +44,14 @@ class SplitStats:
     clean_test: int
 
 
-def _q(path: Path) -> str:
-    # Single-quote a path for DuckDB SQL (paths here are ours, not user input).
-    return "'" + str(path).replace("'", "''") + "'"
-
-
-def _scalar(con: duckdb.DuckDBPyConnection, sql: str) -> int:
-    (value,) = con.execute(sql).fetchone()
-    return int(value or 0)
-
-
 def _connect(positives: Path) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect()
     # Without this, "same day" would depend on the computer's local time zone.
     con.execute("SET TimeZone = 'UTC'")
-    con.execute(
-        f"CREATE TEMP TABLE input AS SELECT {COLUMNS} FROM read_parquet({_q(positives)})"
-    )
+    con.execute(f"""
+        CREATE TEMP TABLE input AS
+        SELECT {COLUMNS} FROM read_parquet({quoted(positives)})
+    """)
     return con
 
 
@@ -119,11 +112,11 @@ def check_split(con: duckdb.DuckDBPyConnection) -> None:
     for part in HELD_OUT:
         _check_part(con, part)
     union = " UNION ALL ".join(f"SELECT {COLUMNS} FROM {p}" for p in PARTS)
-    lost = _scalar(con, f"SELECT count(*) FROM (FROM input EXCEPT ALL ({union}))")
-    added = _scalar(con, f"SELECT count(*) FROM (({union}) EXCEPT ALL FROM input)")
+    lost = scalar(con, f"SELECT count(*) FROM (FROM input EXCEPT ALL ({union}))")
+    added = scalar(con, f"SELECT count(*) FROM (({union}) EXCEPT ALL FROM input)")
     if lost or added:
         raise LeakError(f"rows changed: {lost} missing, {added} extra")
-    uneven = _scalar(
+    uneven = scalar(
         con,
         """SELECT count(*) FROM
            (SELECT user_id, count(*) AS n FROM validation GROUP BY user_id) v
@@ -136,11 +129,11 @@ def check_split(con: duckdb.DuckDBPyConnection) -> None:
 
 def _stats(con: duckdb.DuckDBPyConnection) -> SplitStats:
     def count(sql: str) -> int:
-        return _scalar(con, f"SELECT count(*) FROM {sql}")
+        return scalar(con, f"SELECT count(*) FROM {sql}")
 
     return SplitStats(
         rows_in=count("input"),
-        users_in=_scalar(con, "SELECT count(DISTINCT user_id) FROM input"),
+        users_in=scalar(con, "SELECT count(DISTINCT user_id) FROM input"),
         users_evaluated=count("test"),
         train_rows=count("train"),
         validation_rows=count("validation"),
@@ -160,7 +153,7 @@ def build_split(
     out_dir.mkdir(parents=True, exist_ok=True)
     for part in PARTS:
         con.execute(
-            f"COPY {part} TO {_q(out_dir / f'{part}.parquet')} (FORMAT parquet)"
+            f"COPY {part} TO {quoted(out_dir / f'{part}.parquet')} (FORMAT parquet)"
         )
     stats = _stats(con)
     log.info("split: %s", stats)

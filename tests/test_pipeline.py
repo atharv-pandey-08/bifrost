@@ -13,9 +13,13 @@ from bifrost.data.pipeline import MissingRawFiles, PipelineStats, run_pipeline
 FIXTURES = Path(__file__).parent / "fixtures"
 RAW = FIXTURES / "raw"
 RAW_NAMES = sorted(
-    f"goodreads_{kind}_{genre}.json.gz"
-    for kind in ("books", "interactions")
-    for genre in ("young_adult", "fantasy_paranormal")
+    [
+        "goodreads_book_series.json.gz",
+        "goodreads_books_fantasy_paranormal.json.gz",
+        "goodreads_books_young_adult.json.gz",
+        "goodreads_interactions_fantasy_paranormal.json.gz",
+        "goodreads_interactions_young_adult.json.gz",
+    ]
 )
 SPLIT = ("split/train.parquet", "split/validation.parquet", "split/test.parquet")
 MERGED = (
@@ -23,6 +27,7 @@ MERGED = (
     "interim/positives.parquet",
     "interim/works_kcore.parquet",
     "interim/positives_kcore.parquet",
+    "interim/work_series.parquet",
 )
 
 
@@ -75,6 +80,21 @@ def test_filters_and_split_have_real_work_to_do(
     assert 0 < stats.split.users_evaluated < stats.split.users_in
 
 
+def test_series_are_found_for_the_works_that_are_left(
+    run: tuple[Path, PipelineStats],
+) -> None:
+    out, stats = run
+    assert stats.series.series == 2
+    assert stats.series.unknown == 0
+    assert 0 < stats.series.works < stats.kcore.works_out
+    found = _rows(
+        "SELECT DISTINCT s.name FROM "
+        f"'{out / 'interim/work_series.parquet'}' s "
+        f"JOIN '{out / 'interim/works_kcore.parquet'}' USING (work_id) ORDER BY 1"
+    )
+    assert found == [("Made-up Quest",), ("Made-up Saga",)]
+
+
 def test_two_editions_of_one_work_count_once_on_the_earliest_date(
     run: tuple[Path, PipelineStats],
 ) -> None:
@@ -124,7 +144,7 @@ def test_missing_raw_files_are_all_listed_and_nothing_is_written(
     message = str(error.value)
     assert all(name in message for name in RAW_NAMES[1:])
     assert RAW_NAMES[0] not in message
-    assert "https://mengtingwan.github.io/data/goodreads.html" in message
+    assert "https://cseweb.ucsd.edu/~jmcauley/datasets/goodreads.html" in message
     assert not (tmp_path / "out").exists()
 
 

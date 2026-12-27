@@ -17,6 +17,7 @@ from bifrost.data.fiction import FictionStats
 from bifrost.data.ingest import IngestStats
 from bifrost.data.kcore import KCoreStats
 from bifrost.data.positives import PositivesStats
+from bifrost.data.series import SeriesStats
 from bifrost.markdown import share, table
 from bifrost.split.temporal import SplitStats
 
@@ -35,6 +36,7 @@ class PipelineStats:
     genres: dict[str, GenreStats]
     fiction: FictionStats
     kcore: KCoreStats
+    series: SeriesStats
     split: SplitStats
 
 
@@ -108,6 +110,15 @@ def _fiction_section(fiction: FictionStats) -> str:
     return "## Works removed by the fiction rule\n\n" + table(["Why", "Works"], rows)
 
 
+def _series_section(series: SeriesStats, works: int) -> str:
+    return (
+        "## Series\n\n"
+        f"{share(series.works, works)} of the {works:,} works are in at least one of "
+        f"{series.series:,} series. Goodreads decides what a series is, so shared "
+        "worlds like Discworld count too."
+    )
+
+
 def _split_section(split: SplitStats) -> str:
     evaluated = split.users_evaluated
     rows = [
@@ -160,6 +171,7 @@ def render_report(
         _raw_section(stats.genres),
         _steps_section(stats.fiction, stats.kcore),
         _fiction_section(stats.fiction),
+        _series_section(stats.series, stats.kcore.works_out),
         _split_section(stats.split),
         _groups_section(works, validation),
     ]

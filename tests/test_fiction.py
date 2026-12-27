@@ -109,7 +109,8 @@ def test_only_the_top_ten_shelves_count(tmp_path: Path) -> None:
 def test_shelves_tied_with_the_tenth_all_count(tmp_path: Path) -> None:
     nine = [(f"g{i}", 100 - i) for i in range(9)]
     works = [
-        # "aaa" sorts first, so an alphabetical tie-break would hide "romance"; both tie at 5 votes.
+        # Both have 5 votes. "aaa" sorts first, so breaking the tie by name would
+        # hide "romance".
         _work("w1", _shelves(*nine, ("aaa", 5), ("romance", 5))),
         _work(
             "w2", _shelves(*nine, ("aaa", 5), ("memoir", 5))

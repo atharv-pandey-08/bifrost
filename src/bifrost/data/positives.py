@@ -13,6 +13,8 @@ from pathlib import Path
 
 import duckdb
 
+from bifrost.sql import quoted
+
 log = logging.getLogger(__name__)
 
 
@@ -22,11 +24,6 @@ class PositivesStats:
     unmapped: int  # reads whose book is missing from the books table (dropped)
     merged: int  # rows removed because the reader had several editions of a work
     rows_out: int  # one row per (reader, work)
-
-
-def _q(path: Path) -> str:
-    # Single-quote a path for DuckDB SQL (paths here are ours, not user input).
-    return "'" + str(path).replace("'", "''") + "'"
 
 
 def _write_works(con: duckdb.DuckDBPyConnection, books: Path, dst: Path) -> None:
@@ -44,9 +41,9 @@ def _write_works(con: duckdb.DuckDBPyConnection, books: Path, dst: Path) -> None
                            ORDER BY coalesce(ratings_count, -1) DESC,
                                     try_cast(book_id AS BIGINT), book_id
                        ) AS rn
-                FROM read_parquet({_q(books)})
+                FROM read_parquet({quoted(books)})
             ) WHERE rn = 1
-        ) TO {_q(dst)} (FORMAT parquet)
+        ) TO {quoted(dst)} (FORMAT parquet)
     """)
 
 
@@ -58,15 +55,15 @@ def _write_positives(
     con.execute(f"""
         COPY (
             SELECT i.user_id, b.work_id, i.rating, i.date_added, i.date_updated
-            FROM read_parquet({_q(inter)}) i
-            JOIN read_parquet({_q(books)}) b USING (book_id)
+            FROM read_parquet({quoted(inter)}) i
+            JOIN read_parquet({quoted(books)}) b USING (book_id)
             WHERE i.is_read
             QUALIFY row_number() OVER (
                 PARTITION BY i.user_id, b.work_id
                 ORDER BY i.date_added, i.date_updated NULLS LAST,
                          try_cast(i.book_id AS BIGINT), i.book_id
             ) = 1
-        ) TO {_q(dst)} (FORMAT parquet)
+        ) TO {quoted(dst)} (FORMAT parquet)
     """)
 
 
@@ -79,14 +76,14 @@ def build_positives(
     _write_works(con, books, out_works)
     _write_positives(con, inter, books, out_positives)
     (reads_in,) = con.execute(
-        f"SELECT count(*) FROM read_parquet({_q(inter)}) WHERE is_read"
+        f"SELECT count(*) FROM read_parquet({quoted(inter)}) WHERE is_read"
     ).fetchone()
     (mapped,) = con.execute(
-        f"SELECT count(*) FROM read_parquet({_q(inter)}) i "
-        f"JOIN read_parquet({_q(books)}) USING (book_id) WHERE i.is_read"
+        f"SELECT count(*) FROM read_parquet({quoted(inter)}) i "
+        f"JOIN read_parquet({quoted(books)}) USING (book_id) WHERE i.is_read"
     ).fetchone()
     (rows_out,) = con.execute(
-        f"SELECT count(*) FROM read_parquet({_q(out_positives)})"
+        f"SELECT count(*) FROM read_parquet({quoted(out_positives)})"
     ).fetchone()
     stats = PositivesStats(reads_in, reads_in - mapped, mapped - rows_out, rows_out)
     log.info("positives: %s", stats)

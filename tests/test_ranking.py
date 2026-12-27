@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from bifrost import ranking
 from bifrost.ranking import top_k
 
 
@@ -27,6 +28,25 @@ def test_top_k_matches_a_full_sort_when_scores_are_full_of_ties() -> None:
         assert got.tolist() == [book for _, book in ranked[:20]]
 
 
-def test_top_k_rejects_scores_that_are_not_numbers() -> None:
+@pytest.mark.parametrize("head", [1, 7, 79, 80])
+def test_the_first_cut_off_never_changes_the_answer(
+    head: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rng = np.random.default_rng(1)
+    scores = rng.integers(0, 30, size=(100, 80)).astype(np.float32)
+    scores[:, :40] -= 20  # the best books are often outside the first ones
+    scores[scores <= 0] = -np.inf
+    expected = top_k(scores, 5).tolist()
+    monkeypatch.setattr(ranking, "HEAD", head)
+    assert top_k(scores, 5).tolist() == expected
+
+
+def test_top_k_rejects_scores_that_are_not_numbers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scores = np.array([[1, np.nan, 3, 2]], dtype=np.float32)
     with pytest.raises(ValueError, match="NaN"):
-        top_k(np.array([[1, np.nan, 3, 2]], dtype=np.float32), 2)
+        top_k(scores, 2)
+    monkeypatch.setattr(ranking, "HEAD", 1)  # also when it isn't in the first books
+    with pytest.raises(ValueError, match="NaN"):
+        top_k(scores[:, ::-1], 1)

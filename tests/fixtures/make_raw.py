@@ -17,6 +17,7 @@ SECOND_EDITIONS = range(1, 6)  # Young Adult works with two editions
 SHARED_POPULAR = range(91, 101)
 POPULAR = [*range(1, 31), *SHARED_POPULAR, *range(121, 131)]
 REGULAR_USERS, LIGHT_USERS = 40, 10
+SERIES = {"Made-up Saga": range(1, 11), "Made-up Quest": range(121, 126)}
 
 
 def _at(day: int, hour: int = 12) -> str:
@@ -26,6 +27,28 @@ def _at(day: int, hour: int = 12) -> str:
 
 def _date(rng: random.Random) -> str:
     return _at(rng.randrange(900), rng.randrange(24))
+
+
+def _series_ids(work: int) -> list[str]:
+    # As in the real files, every work has its own id, even within one series.
+    return [f"9{work:03d}"] if any(work in works for works in SERIES.values()) else []
+
+
+def _series() -> list[dict]:
+    return [
+        {
+            "numbered": "true",
+            "note": "",
+            "description": f"Everything set in {name}.",
+            "title": name,
+            "series_works_count": str(len(works)),
+            "series_id": series_id,
+            "primary_work_count": str(len(works)),
+        }
+        for name, works in SERIES.items()
+        for work in works
+        for series_id in _series_ids(work)
+    ]
 
 
 def _book(work: int, edition: int = 0) -> dict:
@@ -45,6 +68,7 @@ def _book(work: int, edition: int = 0) -> dict:
             {"count": "50", "name": "to-read"},
             {"count": "9", "name": shelf},
         ],
+        "series": _series_ids(work),
     }
 
 
@@ -113,6 +137,7 @@ def generate(out_dir: Path = RAW_DIR) -> None:
     for genre in GENRE_WORKS:
         _write(out_dir / f"goodreads_books_{genre}.json.gz", _books(genre))
         _write(out_dir / f"goodreads_interactions_{genre}.json.gz", interactions[genre])
+    _write(out_dir / "goodreads_book_series.json.gz", _series())
 
 
 if __name__ == "__main__":

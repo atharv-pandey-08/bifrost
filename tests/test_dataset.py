@@ -5,8 +5,16 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import sparse
 
-from bifrost.dataset import Dataset, load_dataset, sample_readers
+from bifrost.dataset import (
+    Dataset,
+    continues_series,
+    discovery,
+    in_started_series,
+    load_dataset,
+    sample_readers,
+)
 
 # Work 10 has three training readers, 9 and 100 have two each, 7 has none.
 TRAIN = [
@@ -16,6 +24,8 @@ TRAIN = [
 ]
 VALIDATION = [("u1", "7", True), ("u3", "9", False)]
 CATALOGUE = ["7", "9", "10", "100"]
+# Works 7 and 10 are in series 0. Work 10 is also in series 1, with work 100.
+SERIES = [("7", 0), ("10", 0), ("10", 1), ("100", 1)]
 
 
 def _write(folder: Path, train: list[tuple], catalogue: list[str]) -> Path:
@@ -27,6 +37,8 @@ def _write(folder: Path, train: list[tuple], catalogue: list[str]) -> Path:
     held_out.to_parquet(folder / "split" / "validation.parquet")
     works = pd.DataFrame({"work_id": catalogue})
     works.to_parquet(folder / "interim" / "works_kcore.parquet")
+    series = pd.DataFrame(SERIES, columns=["work_id", "series"])
+    series.to_parquet(folder / "interim" / "work_series.parquet")
     return folder
 
 
@@ -71,6 +83,7 @@ def test_a_sample_keeps_each_reader_with_their_own_book() -> None:
         work_ids=np.array([]),
         readers=np.array([]),
         train=None,
+        series=None,
         users=np.arange(n),
         held_out=np.arange(n) * 2,
         clean=np.arange(n) % 3 == 0,
@@ -81,3 +94,42 @@ def test_a_sample_keeps_each_reader_with_their_own_book() -> None:
     assert sample.clean.tolist() == (sample.users % 3 == 0).tolist()
     assert sample.users.tolist() == sample_readers(data, 100).users.tolist()
     assert len(sample_readers(data, 5_000).users) == n  # asking for too many is fine
+
+
+def test_a_book_can_be_in_several_series(data: Dataset) -> None:
+    # Books 0 to 3 are works 10, 9, 100 and 7.
+    assert data.series.toarray().tolist() == [[1, 1], [0, 0], [0, 1], [1, 0]]
+
+
+def test_a_catalogue_without_any_series_still_works(tmp_path: Path) -> None:
+    folder = _write(tmp_path / "none", TRAIN, CATALOGUE)
+    empty = pd.DataFrame(
+        {"work_id": pd.Series([], dtype="str"), "series": pd.Series([], dtype="int32")}
+    )
+    empty.to_parquet(folder / "interim" / "work_series.parquet")
+    data = load_dataset(folder)
+    assert data.series.nnz == 0
+    assert len(discovery(data).users) == len(data.users)
+
+
+def test_started_series_cover_every_book_in_them(data: Dataset) -> None:
+    # A shelf with only work 100 has started series 1, which also holds work 10.
+    shelf = sparse.csr_array(np.array([[0, 0, 1, 0]], dtype=np.float32))
+    marked = in_started_series(shelf, data.series).toarray() > 0
+    assert marked.tolist() == [[True, False, True, False]]
+
+
+def test_discovery_drops_readers_whose_book_continues_a_series(data: Dataset) -> None:
+    # u1 has work 10, so their held-out work 7 is another book of series 0.
+    # u3's held-out work 9 is in no series.
+    assert continues_series(data).tolist() == [True, False]
+    new = discovery(data)
+    assert new.users.tolist() == [2]
+    assert new.held_out.tolist() == [1]
+    assert new.clean.tolist() == [False]
+    assert new.skip_started and not data.skip_started
+    assert new.train is data.train  # nothing is taken out of training
+
+
+def test_a_sample_of_discovery_still_skips_started_series(data: Dataset) -> None:
+    assert sample_readers(discovery(data), 1).skip_started

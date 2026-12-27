@@ -32,6 +32,10 @@
 | Both fiction and non-fiction tags | 4,540 |
 | Neither kind of tag | 3,367 |
 
+## Series
+
+78,673 (66.3%) of the 118,717 works are in at least one of 29,583 series. Goodreads decides what a series is, so shared worlds like Discworld count too.
+
 ## Split
 
 | Part | Rows | Clean slice |
