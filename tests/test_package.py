@@ -1,4 +1,4 @@
-"""Checks that the package installs and that .gitignore keeps the files the plan needs."""
+"""Checks that the package installs and that .gitignore keeps the right files."""
 
 import subprocess
 from pathlib import Path

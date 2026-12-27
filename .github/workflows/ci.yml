@@ -1,0 +1,31 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Install exactly what uv.lock says
+        run: uv sync --locked
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Test
+        run: uv run pytest
+      # The real data can't be shared, so the made-up files stand in for it here.
+      - name: Run the whole project on made-up data
+        run: |
+          make data RAW_DIR=tests/fixtures/raw OUT_DIR=data/sample
+          make tune OUT_DIR=data/sample
+          make eval OUT_DIR=data/sample
+          cat data/sample/validation.md

@@ -148,7 +148,9 @@ def test_every_output_work_is_in_the_works_table_and_pairs_are_unique(
         p, "SELECT count(DISTINCT (user_id, work_id)) FROM {p}"
     )
     assert _rows(tmp_path / "w.parquet", "SELECT count(*) FROM {p}") == [(2,)]
+    works = tmp_path / "w.parquet"
     missing = duckdb.sql(
-        f"SELECT count(*) FROM '{p}' WHERE work_id NOT IN (SELECT work_id FROM '{tmp_path / 'w.parquet'}')"
+        f"SELECT count(*) FROM '{p}' "
+        f"WHERE work_id NOT IN (SELECT work_id FROM '{works}')"
     )
     assert missing.fetchall() == [(0,)]
