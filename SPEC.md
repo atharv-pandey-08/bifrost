@@ -68,7 +68,7 @@ A model learns from training shelves, then gets a shelf and scores every book. T
 
 ## Success criteria
 
-- [ ] `make data`, `make tune` and `make eval` each work from a fresh clone, and GitHub checks that on every push
+- [x] `make data`, `make tune` and `make eval` each work from a fresh clone, and GitHub checks that on every push
 - [ ] A results table with confidence intervals for all five models, on the discovery and the standard test
 - [ ] A date-based test for books that were new at the time
 - [ ] At least one clear finding about when text helps, or an honest negative result
