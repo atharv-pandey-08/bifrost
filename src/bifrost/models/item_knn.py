@@ -21,8 +21,8 @@ def _scaled(train: sparse.csr_array, damp_heavy_readers: bool) -> sparse.csr_arr
     """Scale the matrix so that multiplying two book columns gives their similarity."""
     # At least 1, because an empty shelf would divide by zero below.
     shelf_sizes = np.maximum(np.diff(train.indptr), 1)
-    # Someone with 5,000 books says little about any two of them, so each reader's
-    # say is one over the size of their shelf.
+    # Someone with 5,000 books says little about any two of them. Damped, each
+    # reader's say is one over the size of their shelf.
     weight = 1 / shelf_sizes if damp_heavy_readers else np.ones(len(shelf_sizes))
     length = np.sqrt(train.T @ weight)
     length[length == 0] = 1  # nobody read this book, so its column is empty anyway
@@ -33,7 +33,7 @@ def _scaled(train: sparse.csr_array, damp_heavy_readers: bool) -> sparse.csr_arr
 def nearest_books(
     train: sparse.csr_array,
     k: int,
-    damp_heavy_readers: bool = True,
+    damp_heavy_readers: bool = False,
     block: int = BLOCK,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return each book's k most similar books and their similarity, best first.
@@ -79,7 +79,7 @@ class ItemKNN:
 
     # The defaults come from results/item_knn_tuning.md, and a test checks that.
     def __init__(
-        self, neighbours: int = 5, power: float = 8, damp_heavy_readers: bool = True
+        self, neighbours: int = 8, power: float = 1, damp_heavy_readers: bool = False
     ) -> None:
         self.neighbours = neighbours
         self.power = power

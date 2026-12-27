@@ -22,9 +22,9 @@ def _shelves(shelves: list[list[int]], n_books: int) -> sparse.csr_array:
 
 
 # Two readers share books 0 and 1, one shares 0 and 2, and book 3 is read alone.
-# Everyone with a two-book shelf has a weight of 1/2, so:
-#   similarity(0, 1) = (1/2 + 1/2) / sqrt(3/2 * 1)   = 0.8165
-#   similarity(0, 2) = 1/2         / sqrt(3/2 * 1/2) = 0.5774
+#   similarity(0, 1) = 2 / sqrt(3 * 2) = 0.8165
+#   similarity(0, 2) = 1 / sqrt(3 * 1) = 0.5774
+# These readers all have two books, so damping them changes nothing.
 TRAIN = _shelves([[0, 1], [0, 1], [0, 2], [3]], 4)
 
 
@@ -57,18 +57,18 @@ def test_a_reader_with_a_long_shelf_counts_for_less() -> None:
     # One reader links 0 and 1 on a two-book shelf, another 0 and 2 on a five-book one.
     train = _shelves([[0, 1], [0, 2, 3, 4, 5]], 6)
     shelf = _shelves([[0]], 6)
-    damped = ItemKNN(neighbours=5, power=1).fit(train).score(shelf)[0]
+    damped = ItemKNN(neighbours=5, power=1, damp_heavy_readers=True).fit(train)
     # 0.5 / sqrt(0.7 * 0.5) and 0.2 / sqrt(0.7 * 0.2)
-    assert damped[1:3] == pytest.approx([0.8452, 0.5345], abs=1e-4)
+    assert damped.score(shelf)[0][1:3] == pytest.approx([0.8452, 0.5345], abs=1e-4)
     equal = ItemKNN(neighbours=5, power=1, damp_heavy_readers=False).fit(train)
     assert equal.score(shelf)[0][1:3] == pytest.approx([0.7071, 0.7071], abs=1e-4)
 
 
 def _slow_scores(
-    train: np.ndarray, shelf: np.ndarray, k: int, power: int
+    train: np.ndarray, shelf: np.ndarray, k: int, power: int, damped: bool
 ) -> np.ndarray:
     """The same model written the obvious way, one pair of books at a time."""
-    weight = 1 / train.sum(axis=1)
+    weight = 1 / train.sum(axis=1) if damped else np.ones(len(train))
 
     def similarity(i: int, j: int) -> float:
         both = (weight * train[:, i] * train[:, j]).sum()
@@ -83,15 +83,16 @@ def _slow_scores(
     return np.where(scores > 0, scores, NONE)
 
 
-def test_matches_a_slow_version_on_random_shelves() -> None:
+@pytest.mark.parametrize("damped", [True, False])
+def test_matches_a_slow_version_on_random_shelves(damped: bool) -> None:
     rng = np.random.default_rng(0)
     # Readers differ a lot in how much they read, so the weights matter.
     train = (rng.random((400, 30)) < rng.uniform(0.05, 0.6, (400, 1))).astype(float)
     train[train.sum(axis=1) == 0, 0] = 1
     shelves = (rng.random((20, 30)) < 0.2).astype(float)
-    model = ItemKNN(neighbours=4, power=3).fit(sparse.csr_array(train))
-    fast = model.score(sparse.csr_array(shelves))
-    slow = np.array([_slow_scores(train, shelf, 4, 3) for shelf in shelves])
+    model = ItemKNN(neighbours=4, power=3, damp_heavy_readers=damped)
+    fast = model.fit(sparse.csr_array(train)).score(sparse.csr_array(shelves))
+    slow = np.array([_slow_scores(train, shelf, 4, 3, damped) for shelf in shelves])
     assert fast == pytest.approx(slow, rel=1e-4)
 
 
@@ -124,9 +125,10 @@ def test_each_call_returns_its_own_scores() -> None:
 
 def test_default_settings_are_the_best_in_the_tuning_report() -> None:
     best = re.search(
-        r"Best: (\d+) neighbours, power (\d+)", TUNING.read_text(encoding="utf-8")
+        r"Best: (\d+) neighbours, power (\d+), where heavy readers count (.+?) \(",
+        TUNING.read_text(encoding="utf-8"),
     )
     assert best, "no best setting in results/item_knn_tuning.md"
     model = ItemKNN()
     assert (model.neighbours, model.power) == (int(best[1]), int(best[2]))
-    assert model.damp_heavy_readers
+    assert model.damp_heavy_readers == (best[3] == "for less")

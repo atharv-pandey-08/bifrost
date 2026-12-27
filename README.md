@@ -7,7 +7,7 @@
 ![Status](https://img.shields.io/badge/Status-In%20development-6b2a33?style=flat-square&labelColor=1a1410)
 
 **Give it a reader's shelf. Get ranked books back, with a reason for each.**
-Then find out, with real numbers, whether the book's *text* actually helped.
+Then find out, with real numbers, whether the book's *description* actually helped.
 
 </div>
 
@@ -21,9 +21,33 @@ Bifrost is my attempt to measure it properly, not just demo it. In Norse myth, B
 
 ## The question
 
-> **When does book text (descriptions and reviews) help a recommender more than reader behaviour alone?**
+> **When does a book's description help a recommender more than reader behaviour alone?**
 
-My hypothesis is that text helps most for books with very few readers. It may be wrong, and I'll report whichever result the data gives. A negative result counts.
+My hypothesis is that it helps most for books with very few readers. It may be wrong, and I'll report whichever result the data gives. A negative result counts.
+
+<img src="docs/assets/divider.svg" alt="" width="100%">
+
+## Results so far
+
+Two of the five models are built. For each reader, a model ranks all 118,717 books except the ones they've already read. The score is where one hidden book, one the reader really did read, lands in the top 20.
+
+The main test is **discovery**. It leaves out every series the reader had already started, because nobody needs help finding book 4. That leaves 345,066 readers.
+
+| Model | NDCG@20 | Recall@20 | Recall@20, cold books | Catalogue covered |
+|---|---:|---:|---:|---:|
+| Popularity | 0.0481 | 0.1066 | 0.0000 | 0.19% |
+| Item-kNN | **0.0731** | **0.1638** | **0.0664** | 56.74% |
+
+"Readers who read X also read Y" (item-kNN) finds the hidden book about one time in six. Recommending bestsellers manages one in nine.
+
+<img src="results/recall_by_readers.svg" alt="Line chart of how often each model puts the hidden book in its top 20, by how many readers the book has. Both models do far better on the most-read books than on any other group, and popularity finds nothing outside that group." width="100%">
+
+- **Series flatter a recommender.** On the standard test, where any unread book counts, item-kNN's Recall is 0.3043, nearly twice as high. But 37.0% of those hidden books continue a series the reader had started, and they give it 76.6% of its hits. [Why discovery comes first](DECISIONS.md#2026-12-26-judge-the-models-on-discovery).
+- **Everything below the bestsellers is hard.** Item-kNN's Recall is 0.3190 for books with 10,000+ readers. In every other group it's between 0.0484 and 0.0813. That gap is wider than I expected, and it's what the text model has to close.
+- **Some hidden books are easier to guess.** Many readers shelve several books on one day. On the clean slice, where the hidden book came on a later day than everything before it, item-kNN's NDCG is 0.0540, not 0.0731. I report both.
+- **Cold doesn't mean new.** A cold book has under 20 training readers, but it may have been out for years. A test on books that were new at the time comes after the five models. [Why](DECISIONS.md#2026-12-26-a-second-test-by-date-for-books-that-are-really-new).
+
+These are validation scores, the ones I tune on. The test split stays closed until the end. The [full tables](results/validation.md) have 95% confidence intervals and every group of books. `make eval` writes them and the chart, and a test fails if this section disagrees.
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
@@ -33,16 +57,15 @@ My hypothesis is that text helps most for books with very few readers. It may be
 |---|---|---|
 | ● | **Setup and decisions:** spec, rules, genre, split design | Done |
 | ● | **Ingest:** raw Goodreads files into typed Parquet with DuckDB | Done |
-| ● | **Data pipeline:** positives, merging editions and genres, fiction filter, data report | Done |
+| ● | **Data pipeline:** positives, merging editions and genres, fiction filter, series, data report | Done |
 | ● | **Split:** per-reader split by time, with leak checks | Done |
+| ● | **Evaluation:** full-catalogue ranking, a discovery test, NDCG@20 and Recall@20 with bootstrap confidence intervals | Done |
 | ◐ | **Five models:** popularity and item-kNN are built; matrix factorization, text and hybrid are next | In progress |
-| ● | **Evaluation:** full-catalogue ranking, NDCG@20 and Recall@20 with bootstrap confidence intervals | Done |
+| ○ | **New-book test:** train on everything before July 2016, then test on what readers picked next | Planned |
 | ○ | **Final test run:** once, on the untouched test split | Planned |
-| ○ | **Serving and demo:** FastAPI, HNSW index, Gradio page | Planned |
+| ○ | **Demo:** a page that recommends books in your browser and shows how the models differ | Planned |
 
 *● done, ◐ in progress, ○ not started.*
-
-The first two models have [results](#results-so-far).
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
@@ -59,26 +82,12 @@ Two Goodreads genres, **Young Adult** and **Fantasy & Paranormal**, combined int
 
 - **Counting once matters.** The genres share books and readers, so adding them together would count 7 million positives twice.
 - **700,354 readers** remain, and 547,470 of them have read enough to be evaluated.
-- **Rarely-read books are easy to miss.** 41.5% of the books are cold (under 20 training readers), but only 2.6% of the validation books are. One overall average would hide them, so I'll report results by how well-read a book is.
+- **Rarely-read books are easy to miss.** 41.5% of the books are cold (under 20 training readers), but only 2.6% of the validation books are. One overall average would hide them, so I report results by how well-read a book is.
+- **Series are everywhere.** 66.3% of the books belong to at least one.
 
 Every number comes from the [data report](results/data_stats.md) that `make data` writes, and a test fails if this section and the report disagree. The full run takes about a minute on my laptop (Apple M5 Pro).
 
-<img src="docs/assets/divider.svg" alt="" width="100%">
-
-## Results so far
-
-Two of the five models are built. For each of 547,470 readers, a model ranks all 118,717 books except the ones they've already read. The score is where one hidden book, one the reader really did read, lands in the top 20.
-
-| Model | NDCG@20 | Recall@20 | Recall@20, cold books | Catalogue covered |
-|---|---:|---:|---:|---:|
-| Popularity | 0.0567 | 0.1288 | 0.0000 | 0.14% |
-| Item-kNN | **0.1781** | **0.3132** | **0.1184** | 77.11% |
-
-- **Behaviour goes a long way.** "Readers who read X also read Y" finds the hidden book more than twice as often as recommending bestsellers, and it recommends far more of the catalogue.
-- **Cold books are the weak spot.** For books with under 20 training readers, item-kNN's Recall falls from 0.3132 to 0.1184. That gap is what the text model has to close.
-- **Part of the score comes from easy cases.** Many readers shelve several books on one day. On the clean slice, where the hidden book came on a later day than everything before it, item-kNN's NDCG is 0.1098, not 0.1781. I report both.
-
-These are validation scores, the ones I tune on. The test split stays closed until the end. The [full tables](results/validation.md) have 95% confidence intervals and every group of books. `make eval` writes them, and a test fails if this section disagrees.
+The data comes from the [UCSD Book Graph](https://cseweb.ucsd.edu/~jmcauley/datasets/goodreads.html), which is for academic use and can't be passed on. So this repo has only code, totals and scores: no raw rows, no descriptions and nobody's reading history.
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
@@ -86,9 +95,9 @@ These are validation scores, the ones I tune on. The test split stays closed unt
 
 Every significant choice is logged in [`DECISIONS.md`](DECISIONS.md) with the alternatives I rejected and what would change my mind. Three that shape the project:
 
-1. **Split by time, per reader.** Each reader's last book is the test, the one before is for tuning, and the rest is for training. A random split would let a model learn from a reader's future. [Why](DECISIONS.md#2026-11-11-train-validation-and-test-split).
-2. **Check my own split for tricks.** On the small development set, 29.4% of readers added their last two books on the same day, so "last" is partly arbitrary for them. I kept the rule and report every metric twice, on everyone and on a clean slice. [Why](DECISIONS.md#2026-11-13-same-day-ties-in-the-split).
-3. **Public data only.** The UCSD Goodreads Book Graph, Open Library and my own reading export. No pirated books. [Why](DECISIONS.md#2026-11-10-public-datasets-only).
+1. **Ask why a score is good.** Item-kNN looked great on the usual test. Then I checked where its hits came from, and most were the next book in a series. Now the main test leaves those out, and every model is tuned on it. [Why](DECISIONS.md#2026-12-26-judge-the-models-on-discovery).
+2. **Split by time, per reader.** Each reader's last book is the test, the one before is for tuning, and the rest is for training. A random split would let a model learn from a reader's future. [Why](DECISIONS.md#2026-11-11-train-validation-and-test-split).
+3. **Check my own split for tricks.** Only 68.9% of readers shelved their test book on a later day than everything before it. For the others, "last" is partly luck. I kept the rule and report every metric twice, on everyone and on a clean slice. [Why](DECISIONS.md#2026-11-13-same-day-ties-in-the-split).
 
 The full design is in [`SPEC.md`](SPEC.md).
 
@@ -98,42 +107,37 @@ The full design is in [`SPEC.md`](SPEC.md).
 
 1. **Popularity:** recommend the most-read books. The baseline everything must beat.
 2. **Item-kNN:** "readers who read X also read Y".
-3. **Matrix factorization:** readers and books as vectors, scored by a dot product.
-4. **Text embeddings:** score books by how close their descriptions are to the reader's shelf.
+3. **Matrix factorization:** learn a short list of numbers for every reader and every book, then match them.
+4. **Text:** score books by how close their descriptions are to the reader's shelf.
 5. **Hybrid:** blend the behaviour and text scores, leaning on text when a book has few readers.
 
 All five sit behind one interface, so they're compared on the same split with the same metrics.
 
 ## The reading room
 
-You need [uv](https://docs.astral.sh/uv/) and Python 3.12.
+You need [uv](https://docs.astral.sh/uv/), Python 3.12 and `make`.
 
 ```bash
 uv sync
 uv run pytest
 ```
 
-`make data` runs the whole data pipeline, from ingest to the train, validation and test split. You also need `make`. To try it on a tiny made-up dataset, with no downloads:
+**Try it on made-up data.** This runs the whole project in a few seconds, with no downloads. GitHub runs the same commands on every push.
 
 ```bash
 make data RAW_DIR=tests/fixtures/raw OUT_DIR=data/sample
+make tune OUT_DIR=data/sample
+make eval OUT_DIR=data/sample
 ```
 
-For the real run, first download the books and interactions files for **Young Adult** and **Fantasy & Paranormal** from the [UCSD Book Graph](https://mengtingwan.github.io/data/goodreads.html) (a manual step, several gigabytes) and put all four in `data/raw/`. Keep their original names. Then:
+**Run it on the real data.** Download five files from the [UCSD Book Graph](https://cseweb.ucsd.edu/~jmcauley/datasets/goodreads.html): the books and interactions files for Young Adult and for Fantasy & Paranormal, and the book series file. It's several gigabytes. Put them in `data/raw/` with their original names, or use `make data RAW_DIR=/path/to/files`.
 
 ```bash
 make data
-```
-
-If your files are somewhere else, use `make data RAW_DIR=/path/to/files`.
-
-Then score the models, which takes under two minutes on my laptop:
-
-```bash
 make eval
 ```
 
-`make tune` tries 50 item-kNN settings and writes [the comparison](results/item_knn_tuning.md). Both commands also work on the made-up dataset if you add `OUT_DIR=data/sample`. `make serve` is a placeholder for now.
+`make data` takes about a minute on my laptop, and `make eval` under two. `make tune` tries 56 item-kNN settings and writes [the comparison](results/item_knn_tuning.md).
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
@@ -147,6 +151,6 @@ Games and stories that shaped how I think: **God of War**, **Uncharted**, **Batm
 
 **Atharv Pandey**, first-year Software Engineering student at the University of Waterloo.
 
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Atharv%20Pandey-5c4033?style=flat-square&labelColor=1a1410&logo=linkedin&logoColor=e9dcc0)](https://www.linkedin.com/in/atharv-pandey-946992349)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Atharv%20Pandey-5c4033?style=flat-square&labelColor=1a1410&logo=linkedin&logoColor=e9dcc0)](https://www.linkedin.com/in/atharvpandey08/)
 [![Email](https://img.shields.io/badge/Email-atharvpandey008%40gmail.com-5c4033?style=flat-square&labelColor=1a1410&logo=gmail&logoColor=e9dcc0)](mailto:atharvpandey008@gmail.com)
 [![GitHub](https://img.shields.io/badge/GitHub-atharv--pandey--08-5c4033?style=flat-square&labelColor=1a1410&logo=github&logoColor=e9dcc0)](https://github.com/atharv-pandey-08)

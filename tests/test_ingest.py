@@ -7,7 +7,7 @@ from pathlib import Path
 
 import duckdb
 
-from bifrost.data.ingest import ingest_books, ingest_interactions
+from bifrost.data.ingest import ingest_books, ingest_interactions, ingest_series
 
 
 def _write_gz(path: Path, rows: list[dict]) -> Path:
@@ -96,6 +96,7 @@ def test_books_types_and_blank_numbers(tmp_path: Path) -> None:
         "ratings_count": "12",
         "average_rating": "3.5",
         "popular_shelves": [{"count": "3", "name": "ya"}],
+        "series": ["900", "901"],
     }
     blank = book | {"book_id": "11", "publication_year": "", "ratings_count": ""}
     src = _write_gz(tmp_path / "b.json.gz", [book, blank])
@@ -106,5 +107,23 @@ def test_books_types_and_blank_numbers(tmp_path: Path) -> None:
         3.5,
         2001,
     )
+    assert a["series"] == ["900", "901"]
     assert b["ratings_count"] is None
     assert b["publication_year"] is None
+
+
+def test_series_records_are_kept_as_they_are(tmp_path: Path) -> None:
+    record = {
+        "series_id": "900",
+        "title": "A Series",
+        "description": "",
+        "note": "",
+        "numbered": "true",
+        "series_works_count": "3",
+        "primary_work_count": "3",
+    }
+    src = _write_gz(tmp_path / "s.json.gz", [record, record | {"series_id": "901"}])
+    assert ingest_series(src, tmp_path / "s.parquet") == 2
+    rows = duckdb.sql(f"SELECT * FROM '{tmp_path / 's.parquet'}' ORDER BY series_id")
+    first = dict(zip(rows.columns, rows.fetchall()[0], strict=True))
+    assert first == record

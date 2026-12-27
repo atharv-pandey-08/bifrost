@@ -32,9 +32,9 @@ __pycache__/
 *.ckpt
 *.safetensors
 results/*
-!results/.gitkeep
 !results/*.csv
 !results/*.md
+!results/*.svg
 
 # OS / editor
 .DS_Store

@@ -29,7 +29,13 @@ BOOK_COLUMNS = (
     "'title_without_series': 'VARCHAR', 'description': 'VARCHAR', "
     "'language_code': 'VARCHAR', 'publication_year': 'VARCHAR', "
     "'ratings_count': 'VARCHAR', 'average_rating': 'VARCHAR', "
-    "'popular_shelves': 'STRUCT(count VARCHAR, name VARCHAR)[]'}"
+    "'popular_shelves': 'STRUCT(count VARCHAR, name VARCHAR)[]', "
+    "'series': 'VARCHAR[]'}"
+)
+SERIES_COLUMNS = (
+    "{'series_id': 'VARCHAR', 'title': 'VARCHAR', 'description': 'VARCHAR', "
+    "'note': 'VARCHAR', 'numbered': 'VARCHAR', 'series_works_count': 'VARCHAR', "
+    "'primary_work_count': 'VARCHAR'}"
 )
 
 
@@ -85,12 +91,25 @@ def ingest_books(src: Path, dst: Path) -> int:
                    try_cast(publication_year AS INTEGER) AS publication_year,
                    try_cast(ratings_count AS INTEGER) AS ratings_count,
                    try_cast(average_rating AS DOUBLE) AS average_rating,
-                   popular_shelves
+                   popular_shelves, series
             FROM {_read_json(src, BOOK_COLUMNS)}
         ) TO {quoted(dst)} (FORMAT parquet)
     """)
     (n,) = con.execute(f"SELECT count(*) FROM read_parquet({quoted(dst)})").fetchone()
     log.info("books: %s rows", n)
+    return n
+
+
+def ingest_series(src: Path, dst: Path) -> int:
+    """Write the series records to Parquet as they are."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect()
+    con.execute(f"""
+        COPY (SELECT * FROM {_read_json(src, SERIES_COLUMNS)})
+        TO {quoted(dst)} (FORMAT parquet)
+    """)
+    (n,) = con.execute(f"SELECT count(*) FROM read_parquet({quoted(dst)})").fetchone()
+    log.info("series: %s rows", n)
     return n
 
 

@@ -1,4 +1,4 @@
-"""Try item-kNN settings on a sample of validation readers. Run by `make tune`."""
+"""Try item-kNN settings on a sample of the discovery test. Run by `make tune`."""
 
 import argparse
 import logging
@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from bifrost.buckets import COLD_BELOW
-from bifrost.dataset import Dataset, load_dataset, sample_readers
+from bifrost.dataset import Dataset, discovery, load_dataset, sample_readers
 from bifrost.eval.evaluate import TOP_K, evaluate
 from bifrost.eval.metrics import ndcg
 from bifrost.markdown import table
@@ -18,9 +18,10 @@ from bifrost.models.item_knn import ItemKNN, link_matrix, nearest_books
 
 log = logging.getLogger(__name__)
 
-NEIGHBOURS = (3, 5, 10, 20, 50)
-POWERS = (1, 2, 4, 8, 16)
-# Enough readers to tell the settings apart, and few enough to try all 50 quickly.
+NEIGHBOURS = (3, 5, 8, 10, 15, 20, 50)
+# Powers under 1 were tried by hand and didn't measurably help. See DECISIONS.md.
+POWERS = (1, 2, 4, 8)
+# Enough readers to tell the settings apart, and few enough to try all 56 quickly.
 SAMPLE = 20_000
 
 
@@ -59,28 +60,40 @@ def _grid(trials: Sequence[Trial], value: Callable[[Trial], float]) -> str:
     return table(header, [[k, *(cells[k, p] for p in POWERS)] for k in NEIGHBOURS])
 
 
-def _intro(best: Trial, data: Dataset) -> str:
-    readers = "count for less" if best.damped else "count the same as anyone"
+def _describe(trial: Trial, score: float) -> str:
+    readers = "count for less" if trial.damped else "count the same as anyone"
     return (
-        f"NDCG@{TOP_K} on {len(data.users):,} validation readers picked at random. "
+        f"{trial.neighbours} neighbours, power {trial.power}, where heavy readers "
+        f"{readers} ({score:.4f})"
+    )
+
+
+def _intro(trials: Sequence[Trial], data: Dataset) -> str:
+    best = max(trials, key=lambda t: t.ndcg)
+    # nan_to_num because a tiny sample may have no cold books, which leaves NaN.
+    cold = max(trials, key=lambda t: np.nan_to_num(t.cold_ndcg))
+    return (
+        f"NDCG@{TOP_K} on {len(data.users):,} readers picked at random from the "
+        "discovery test, where series the reader has started don't count. "
         f"{int(_is_cold(data).sum()):,} of them have a cold held-out book (under "
         f"{COLD_BELOW} training readers), so the cold table is much noisier.\n\n"
-        f"Best: {best.neighbours} neighbours, power {best.power}, where heavy readers "
-        f"{readers} ({best.ndcg:.4f})."
+        f"Best: {_describe(best, best.ndcg)}. The model uses this one.\n\n"
+        f"On the cold books alone: {_describe(cold, cold.cold_ndcg)}."
     )
 
 
 def render_tuning(trials: Sequence[Trial], data: Dataset) -> str:
     """Return the tuning results as Markdown."""
-    best = max(trials, key=lambda t: t.ndcg)
-    damped = [t for t in trials if t.damped]
     equal = [t for t in trials if not t.damped]
+    damped = [t for t in trials if t.damped]
     sections = [
         "# Item-kNN tuning",
         "`make tune` writes this file. Don't edit it by hand.",
-        _intro(best, data),
-        "## Heavy readers count for less\n\n" + _grid(damped, lambda t: t.ndcg),
+        _intro(trials, data),
         "## Every reader counts the same\n\n" + _grid(equal, lambda t: t.ndcg),
+        "## Heavy readers count for less\n\n" + _grid(damped, lambda t: t.ndcg),
+        "## Cold books only, every reader counts the same\n\n"
+        + _grid(equal, lambda t: t.cold_ndcg),
         "## Cold books only, heavy readers count for less\n\n"
         + _grid(damped, lambda t: t.cold_ndcg),
     ]
@@ -93,7 +106,7 @@ def main() -> None:
     parser.add_argument("--results", type=Path, default=Path("results"))
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    data = sample_readers(load_dataset(args.data), SAMPLE)
+    data = sample_readers(discovery(load_dataset(args.data)), SAMPLE)
     trials = [t for damped in (True, False) for t in try_settings(data, damped)]
     args.results.mkdir(parents=True, exist_ok=True)
     path = args.results / "item_knn_tuning.md"

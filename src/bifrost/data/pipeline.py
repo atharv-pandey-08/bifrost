@@ -1,4 +1,4 @@
-"""Run the whole data pipeline: ingest, positives, fiction merge, k-core, split.
+"""Run the whole data pipeline: ingest, positives, fiction merge, k-core, series, split.
 
 `make data` calls this. It only connects the steps; each step's rules live in its
 own module. The raw files are downloaded by hand and are not in git.
@@ -9,9 +9,10 @@ import logging
 from pathlib import Path
 
 from bifrost.data.fiction import build_fiction_set
-from bifrost.data.ingest import ingest_books, ingest_interactions
+from bifrost.data.ingest import ingest_books, ingest_interactions, ingest_series
 from bifrost.data.kcore import build_kcore
 from bifrost.data.positives import build_positives
+from bifrost.data.series import SeriesStats, build_work_series
 from bifrost.data.stats import GenreStats, PipelineStats, write_report
 from bifrost.split.temporal import build_split
 
@@ -19,7 +20,8 @@ log = logging.getLogger(__name__)
 
 GENRES = ("young_adult", "fantasy_paranormal")
 KINDS = ("books", "interactions")
-DOWNLOAD_PAGE = "https://mengtingwan.github.io/data/goodreads.html"
+SERIES_FILE = "goodreads_book_series.json.gz"  # one file for every genre
+DOWNLOAD_PAGE = "https://cseweb.ucsd.edu/~jmcauley/datasets/goodreads.html"
 
 
 class MissingRawFiles(FileNotFoundError):
@@ -33,6 +35,7 @@ def _raw_file(raw: Path, kind: str, genre: str) -> Path:
 def check_raw_files(raw: Path) -> None:
     """Fail before any work, naming every missing file at once."""
     expected = [_raw_file(raw, kind, genre) for genre in GENRES for kind in KINDS]
+    expected.append(raw / SERIES_FILE)
     missing = [p.name for p in expected if not p.is_file()]
     if missing:
         listed = "\n".join(f"  {name}" for name in missing)
@@ -56,6 +59,17 @@ def _prepare_genre(raw: Path, interim: Path, genre: str) -> GenreStats:
     return GenreStats(n_books, ingested, positives)
 
 
+def _prepare_series(raw: Path, interim: Path) -> SeriesStats:
+    records = interim / "series.parquet"
+    ingest_series(raw / SERIES_FILE, records)
+    return build_work_series(
+        [interim / f"books_{g}.parquet" for g in GENRES],
+        records,
+        interim / "works_kcore.parquet",
+        interim / "work_series.parquet",
+    )
+
+
 def run_pipeline(raw: Path, out: Path) -> PipelineStats:
     """Rebuild everything under out/interim and out/split. Stops at the first error."""
     check_raw_files(raw)
@@ -76,8 +90,9 @@ def run_pipeline(raw: Path, out: Path) -> PipelineStats:
         interim / "positives_kcore.parquet",
         interim / "works_kcore.parquet",
     )
+    series = _prepare_series(raw, interim)
     split = build_split(interim / "positives_kcore.parquet", out / "split")
-    return PipelineStats(genres, fiction, kcore, split)
+    return PipelineStats(genres, fiction, kcore, series, split)
 
 
 def main() -> None:
